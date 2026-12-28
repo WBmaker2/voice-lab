@@ -1,14 +1,20 @@
 import { clampParams, isValidParamsStrict } from "../domain/params";
-import type { EffectParams, Settings, Theme } from "../domain/types";
+import type { EffectParams, Language, SavedPreset, Settings, Theme } from "../domain/types";
 
 export const SETTINGS_KEY = "voice-lab:v1:settings";
 export const LAST_CUSTOM_KEY = "voice-lab:v1:lastCustom";
+export const MY_PRESETS_KEY = "voice-lab:v1:myPresets";
+export const MAX_MY_PRESETS = 5;
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   maxRecordSec: 10,
   volume: 0.7,
   reducedMotion: false,
   theme: "dark",
+  autoLevel: true,
+  visualOnly: false,
+  stereo: false,
+  language: "ko",
 });
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -46,8 +52,13 @@ export function parseSettings(raw: string | null): Settings {
   const reducedMotion =
     typeof record.reducedMotion === "boolean" ? record.reducedMotion : DEFAULT_SETTINGS.reducedMotion;
   const theme: Theme = record.theme === "light" || record.theme === "dark" ? record.theme : DEFAULT_SETTINGS.theme;
+  const autoLevel = typeof record.autoLevel === "boolean" ? record.autoLevel : DEFAULT_SETTINGS.autoLevel;
+  const visualOnly = typeof record.visualOnly === "boolean" ? record.visualOnly : DEFAULT_SETTINGS.visualOnly;
+  const stereo = typeof record.stereo === "boolean" ? record.stereo : DEFAULT_SETTINGS.stereo;
+  const language: Language =
+    record.language === "en" || record.language === "ko" ? record.language : DEFAULT_SETTINGS.language;
 
-  return { maxRecordSec, volume, reducedMotion, theme };
+  return { maxRecordSec, volume, reducedMotion, theme, autoLevel, visualOnly, stereo, language };
 }
 
 export function loadSettings(storage: StorageLike | null = defaultStorage()): Settings {
@@ -69,6 +80,10 @@ export function saveSettings(settings: Settings, storage: StorageLike | null = d
         volume: clamp01(Number.isFinite(settings.volume) ? settings.volume : DEFAULT_SETTINGS.volume),
         reducedMotion: Boolean(settings.reducedMotion),
         theme: settings.theme === "light" ? "light" : "dark",
+        autoLevel: settings.autoLevel !== false,
+        visualOnly: Boolean(settings.visualOnly),
+        stereo: Boolean(settings.stereo),
+        language: settings.language === "en" ? "en" : "ko",
       }),
     );
     return true;
@@ -110,12 +125,60 @@ export function saveLastCustom(params: EffectParams, storage: StorageLike | null
   }
 }
 
-/** Remove only the two keys owned by Voice Lab. Never touches other app data. */
+export function parseMyPresets(raw: string | null): SavedPreset[] {
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const result: SavedPreset[] = [];
+  for (const item of parsed) {
+    if (result.length >= MAX_MY_PRESETS) break;
+    if (!item || typeof item !== "object") continue;
+    const record = item as { name?: unknown; params?: unknown };
+    if (!isValidParamsStrict(record.params)) continue;
+    const name =
+      typeof record.name === "string" && record.name.trim().length > 0
+        ? record.name.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 30)
+        : `내 설정 ${result.length + 1}`;
+    result.push({ name, params: clampParams(record.params) });
+  }
+  return result;
+}
+
+export function loadMyPresets(storage: StorageLike | null = defaultStorage()): SavedPreset[] {
+  if (!storage) return [];
+  try {
+    return parseMyPresets(storage.getItem(MY_PRESETS_KEY));
+  } catch {
+    return [];
+  }
+}
+
+export function saveMyPresets(presets: SavedPreset[], storage: StorageLike | null = defaultStorage()): boolean {
+  if (!storage) return false;
+  try {
+    const safe = presets.slice(0, MAX_MY_PRESETS).map((preset, index) => ({
+      name: preset.name.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 30) || `내 설정 ${index + 1}`,
+      params: clampParams(preset.params),
+    }));
+    storage.setItem(MY_PRESETS_KEY, JSON.stringify(safe));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Remove only the keys owned by Voice Lab (settings, last custom, saved lab presets). */
 export function clearStoredData(storage: StorageLike | null = defaultStorage()): boolean {
   if (!storage) return false;
   try {
     storage.removeItem(SETTINGS_KEY);
     storage.removeItem(LAST_CUSTOM_KEY);
+    storage.removeItem(MY_PRESETS_KEY);
     return true;
   } catch {
     return false;

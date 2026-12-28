@@ -22,9 +22,9 @@ export function formatClock(seconds: number): string {
   return `${minutes}:${pad2(secs)}`;
 }
 
-/** `5.2초` — spoken/aria friendly duration. */
-export function formatSeconds(seconds: number): string {
-  return `${(Number.isFinite(seconds) && seconds > 0 ? seconds : 0).toFixed(1)}초`;
+/** `5.2초` / `5.2s` — spoken/aria friendly duration. */
+export function formatSeconds(seconds: number, language: "ko" | "en" = "ko"): string {
+  return `${(Number.isFinite(seconds) && seconds > 0 ? seconds : 0).toFixed(1)}${language === "en" ? "s" : "초"}`;
 }
 
 export function formatDecimalSeconds(seconds: number, digits = 1): string {
@@ -42,12 +42,12 @@ export function formatFileStamp(date: Date = new Date()): string {
 }
 
 export function buildWavFilename(kind: string, date: Date = new Date()): string {
-  const safeKind = kind.replace(/[^a-z0-9-]/gi, "") || "custom";
+  const safeKind = kind.replace(/[^a-z0-9_-]/gi, "") || "custom";
   return `voice-lab_${safeKind}_${formatFileStamp(date)}.wav`;
 }
 
 export function buildPngFilename(kind: string, date: Date = new Date()): string {
-  const safeKind = kind.replace(/[^a-z0-9-]/gi, "") || "custom";
+  const safeKind = kind.replace(/[^a-z0-9_-]/gi, "") || "custom";
   return `voice-lab_waveform_${safeKind}_${formatFileStamp(date)}.png`;
 }
 

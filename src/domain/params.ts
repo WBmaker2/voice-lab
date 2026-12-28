@@ -1,4 +1,4 @@
-import type { EffectParams, ParamKey } from "./types";
+import type { EffectParams, Language, ParamKey } from "./types";
 
 export const EFFECT_PARAM_KEYS: readonly ParamKey[] = [
   "rate",
@@ -230,8 +230,27 @@ export function formatPercent(mix: number): string {
 }
 
 /** Human-readable parameter chips used in result, lab and export cards. */
-export function describeParamChips(params: EffectParams): string[] {
+export function describeParamChips(params: EffectParams, language: Language = "ko"): string[] {
   const p = clampParams(params);
+  if (language === "en") {
+    const chipsEn: string[] = [`Rate/pitch ${formatRate(p.rate)}`];
+    if (p.robotMix > 0) chipsEn.push(`Robot wobble ${formatPercent(p.robotMix)} · ${formatInt(p.robotHz)}Hz`);
+    if (p.bandpassLowHz > 0 && p.bandpassHighHz > p.bandpassLowHz) {
+      chipsEn.push(`Band-pass ${formatInt(p.bandpassLowHz)}–${formatInt(p.bandpassHighHz)}Hz`);
+    }
+    if (p.highpassHz > 0) chipsEn.push(`High-pass ${formatInt(p.highpassHz)}Hz`);
+    if (p.lowpassHz > 0) chipsEn.push(`Low-pass ${formatInt(p.lowpassHz)}Hz`);
+    if (p.drive > 0) chipsEn.push(`Drive ${formatCompactNumber(p.drive)}`);
+    if (p.echoMix > 0) {
+      chipsEn.push(`Echo ${formatPercent(p.echoMix)} · ${formatInt(p.echoMs)}ms · Feedback ${formatPercent(p.echoFeedback)}`);
+    }
+    if (p.reverbMix > 0) chipsEn.push(`Reverb ${formatPercent(p.reverbMix)} · ${formatCompactNumber(p.reverbSec)}s`);
+    if (p.chorusMix > 0 && p.chorusCents > 0) {
+      chipsEn.push(`Chorus ${formatPercent(p.chorusMix)} · ±${formatCompactNumber(p.chorusCents)} cents`);
+    }
+    if (p.volume < 0.995) chipsEn.push(`Volume ${formatPercent(p.volume)}`);
+    return chipsEn;
+  }
   const chips: string[] = [`속도/높이 ${formatRate(p.rate)}`];
   if (p.robotMix > 0) chips.push(`로봇 변조 ${formatPercent(p.robotMix)} · ${formatInt(p.robotHz)}Hz`);
   if (p.bandpassLowHz > 0 && p.bandpassHighHz > p.bandpassLowHz) {
@@ -252,8 +271,32 @@ export function describeParamChips(params: EffectParams): string[] {
 }
 
 /** Explanation lines for custom lab params (and shared codes). */
-export function describeCustomParams(params: EffectParams): [string, string, string] {
+export function describeCustomParams(params: EffectParams, language: Language = "ko"): [string, string, string] {
   const p = clampParams(params);
+  if (language === "en") {
+    const speedLineEn =
+      Math.abs(p.rate - 1) < 0.005
+        ? "Speed and pitch stay the same, so the pace and pitch of speech are unchanged."
+        : p.rate > 1
+          ? `Speed/pitch is raised to ${formatRate(p.rate)}, so it sounds higher and faster. The clip also becomes about ${(1 / p.rate).toFixed(2)}× as long.`
+          : `Speed/pitch is lowered to ${formatRate(p.rate)}, so it sounds lower and slower. The clip becomes about ${(1 / p.rate).toFixed(2)}× as long.`;
+    const motionPartsEn: string[] = [];
+    if (p.robotMix > 0) motionPartsEn.push(`Robot wobble ${formatPercent(p.robotMix)} at ${formatInt(p.robotHz)}Hz makes the amplitude tremble regularly.`);
+    if (p.echoMix > 0) motionPartsEn.push(`Echo ${formatPercent(p.echoMix)} (${formatInt(p.echoMs)}ms, feedback ${formatPercent(p.echoFeedback)}) is mixed in.`);
+    if (p.reverbMix > 0) motionPartsEn.push(`${formatCompactNumber(p.reverbSec)}s reverb is mixed at ${formatPercent(p.reverbMix)}.`);
+    if (p.chorusMix > 0 && p.chorusCents > 0) motionPartsEn.push(`Chorus voices at ±${formatCompactNumber(p.chorusCents)} cents are added at ${formatPercent(p.chorusMix)}.`);
+    const motionLineEn = motionPartsEn.length > 0 ? motionPartsEn.join(" ") : "No amplitude wobble, echo, reverb or chorus is added.";
+    const tonePartsEn: string[] = [];
+    if (p.bandpassLowHz > 0 && p.bandpassHighHz > p.bandpassLowHz) {
+      tonePartsEn.push(`A ${formatInt(p.bandpassLowHz)}–${formatInt(p.bandpassHighHz)}Hz band-pass keeps only the middle band.`);
+    }
+    if (p.highpassHz > 0) tonePartsEn.push(`Sounds below ${formatInt(p.highpassHz)}Hz are reduced.`);
+    if (p.lowpassHz > 0) tonePartsEn.push(`Sounds above ${formatInt(p.lowpassHz)}Hz are reduced.`);
+    if (p.drive > 0) tonePartsEn.push(`Gentle distortion (drive ${formatCompactNumber(p.drive)}) is added.`);
+    if (tonePartsEn.length === 0) tonePartsEn.push("No tone filter is used.");
+    if (p.volume < 0.995) tonePartsEn.push(`Output volume is set to ${formatPercent(p.volume)}.`);
+    return [speedLineEn, motionLineEn, tonePartsEn.join(" ")];
+  }
 
   let speedLine: string;
   if (Math.abs(p.rate - 1) < 0.005) {

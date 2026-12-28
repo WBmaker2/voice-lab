@@ -1,6 +1,7 @@
 import { getDecodeContext } from "../audio/decode-context";
 import { prepareFileClip } from "../audio/decode";
 import { sanitizeFileName } from "../domain/format";
+import { getLanguage, tr } from "../i18n";
 import { confirmAction } from "../ui/dialogs";
 import { showToast } from "../ui/toast";
 import { navigate } from "./router";
@@ -34,8 +35,30 @@ export function acquireUnloadGuard(): () => void {
 /* Shared flows                                                        */
 /* ------------------------------------------------------------------ */
 
-const REPLACE_MESSAGE =
-  "메모리에만 있던 목소리·변신 결과·대화 클립이 사라져요. 이미 내려받은 WAV 파일은 그대로 남아요.";
+function replaceMessage(): string {
+  return tr(
+    "메모리에만 있던 목소리·변신 결과·대화 클립이 사라져요. 이미 내려받은 WAV 파일은 그대로 남아요.",
+    "The voice, results and dialogue clips in memory will disappear. WAV files you already downloaded stay on your device.",
+  );
+}
+
+function englishFileError(error: unknown): string | null {
+  const code = error && typeof error === "object" && "code" in error ? String((error as { code: unknown }).code) : "";
+  switch (code) {
+    case "decode":
+      return "This file format cannot be read in the browser. Try MP3 or WAV.";
+    case "too-short":
+      return "The audio is too short. Please choose audio at least one second long.";
+    case "too-large":
+      return "The file is too large. Choose an audio file under 20MB.";
+    case "too-long":
+      return "Files longer than 5 minutes cannot be loaded at once. Please split them into shorter parts.";
+    case "empty":
+      return "The file is empty. Please choose another audio file.";
+    default:
+      return null;
+  }
+}
 
 /**
  * Ask before discarding an existing clip, clear memory, and route to the
@@ -44,10 +67,10 @@ const REPLACE_MESSAGE =
 export async function startNewRecordingFlow(): Promise<boolean> {
   if (store.clip.original) {
     const ok = await confirmAction({
-      title: "기존 목소리를 버리고 새로 녹음할까요?",
-      message: REPLACE_MESSAGE,
-      confirmLabel: "버리고 새로 녹음",
-      cancelLabel: "취소",
+      title: tr("기존 목소리를 버리고 새로 녹음할까요?", "Discard the existing voice and record a new one?"),
+      message: replaceMessage(),
+      confirmLabel: tr("버리고 새로 녹음", "Discard and record"),
+      cancelLabel: tr("취소", "Cancel"),
       tone: "danger",
     });
     if (!ok) return false;
@@ -78,10 +101,10 @@ export function initGlobalFileImport(): void {
 
     if (store.clip.original) {
       const ok = await confirmAction({
-        title: "기존 목소리를 버리고 이 파일로 바꿀까요?",
-        message: REPLACE_MESSAGE,
-        confirmLabel: "버리고 이 파일 불러오기",
-        cancelLabel: "취소",
+        title: tr("기존 목소리를 버리고 이 파일로 바꿀까요?", "Discard the existing voice and use this file?"),
+        message: replaceMessage(),
+        confirmLabel: tr("버리고 이 파일 불러오기", "Discard and load this file"),
+        cancelLabel: tr("취소", "Cancel"),
         tone: "danger",
       });
       if (!ok) return;
@@ -97,12 +120,14 @@ export function initGlobalFileImport(): void {
         warnings: prepared.warnings,
       });
       navigate("#/result");
-      showToast("파일을 불러왔어요. 프리셋을 골라 변신해 보세요.", "success");
+      showToast(tr("파일을 불러왔어요. 프리셋을 골라 변신해 보세요.", "File loaded. Pick a preset to transform it."), "success");
     } catch (error) {
-      const message =
-        error instanceof Error
+      const english = getLanguage() === "en" ? englishFileError(error) : null;
+      const message = english
+        ? english
+        : error instanceof Error
           ? error.message
-          : "파일을 불러오지 못했어요. 다른 오디오 파일로 다시 시도해 주세요.";
+          : tr("파일을 불러오지 못했어요. 다른 오디오 파일로 다시 시도해 주세요.", "Could not load the file. Please try another audio file.");
       showToast(message, "error", 6500);
     } finally {
       importing = false;

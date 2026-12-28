@@ -59,10 +59,25 @@ async function installSpies(context: BrowserContext): Promise<void> {
       __vlMicCalls: number;
       __vlTracks: MediaStreamTrack[];
       __vlPlayStarts: number;
+      __vlMediaRecorderCalls: number;
     };
     w.__vlMicCalls = 0;
     w.__vlTracks = [];
     w.__vlPlayStarts = 0;
+    w.__vlMediaRecorderCalls = 0;
+
+    // Count MediaRecorder constructions. Zero constructions proves the
+    // AudioWorklet PCM path handled the recording instead of the fallback.
+    const NativeMediaRecorder = window.MediaRecorder;
+    if (NativeMediaRecorder) {
+      const CountingMediaRecorder = function (...args: ConstructorParameters<typeof MediaRecorder>) {
+        w.__vlMediaRecorderCalls += 1;
+        return new NativeMediaRecorder(...args);
+      } as unknown as typeof MediaRecorder;
+      CountingMediaRecorder.prototype = NativeMediaRecorder.prototype;
+      CountingMediaRecorder.isTypeSupported = NativeMediaRecorder.isTypeSupported.bind(NativeMediaRecorder);
+      window.MediaRecorder = CountingMediaRecorder;
+    }
 
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -165,16 +180,28 @@ test("fake microphone: record, level meter, 10s auto-stop, stream cleanup, no au
   await expect(page.locator("#record-live")).toContainText(/녹음 중/, { timeout: 4_000 });
   await expect(page.locator("#record-state-label")).toHaveText("녹음 중");
 
-  // The session auto-stops at 10s, decodes MediaRecorder output and navigates.
+  // The session auto-stops at 10s via the AudioWorklet PCM path and navigates.
   await expect(page).toHaveURL(/#\/result$/, { timeout: 16_000 });
   await expect(page.locator("#result-title")).toContainText("어떤 목소리로 바꿔 볼까요?");
   await expect(page.locator("#play-status-text")).toHaveText("아직 재생하지 않았어요");
 
   const spy = await page.evaluate(() => {
-    const w = window as unknown as { __vlTracks: MediaStreamTrack[]; __vlPlayStarts: number; __vlMicCalls: number };
-    return { states: w.__vlTracks.map((track) => track.readyState), playStarts: w.__vlPlayStarts, micCalls: w.__vlMicCalls };
+    const w = window as unknown as {
+      __vlTracks: MediaStreamTrack[];
+      __vlPlayStarts: number;
+      __vlMicCalls: number;
+      __vlMediaRecorderCalls: number;
+    };
+    return {
+      states: w.__vlTracks.map((track) => track.readyState),
+      playStarts: w.__vlPlayStarts,
+      micCalls: w.__vlMicCalls,
+      mediaRecorderCalls: w.__vlMediaRecorderCalls,
+    };
   });
   expect(spy.micCalls).toBe(1);
+  // AudioWorklet PCM capture succeeded, so the MediaRecorder fallback stayed unused.
+  expect(spy.mediaRecorderCalls).toBe(0);
   expect(spy.states.length).toBeGreaterThan(0);
   expect(spy.states.every((state) => state === "ended")).toBe(true);
   // Effects rendering uses OfflineAudioContext, so only the playback context is counted here.
@@ -359,6 +386,10 @@ test("settings survive refresh, clips do not, and new recording asks before disc
     volume: 0.5,
     reducedMotion: true,
     theme: "light",
+    autoLevel: true,
+    visualOnly: false,
+    stereo: false,
+    language: "ko",
   });
 
   await uploadAudio(page, wavPath);
@@ -392,6 +423,10 @@ test("settings survive refresh, clips do not, and new recording asks before disc
     volume: 0.5,
     reducedMotion: true,
     theme: "light",
+    autoLevel: true,
+    visualOnly: false,
+    stereo: false,
+    language: "ko",
   });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });

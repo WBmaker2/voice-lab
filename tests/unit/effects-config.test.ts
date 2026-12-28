@@ -160,5 +160,13 @@ describe("distortion curve and reverb impulse", () => {
     expect(energy).toBeGreaterThan(0.1);
     expect(energy).toBeLessThan(a.length);
     expect(makeReverbImpulse(0.1, 8000)).toHaveLength(Math.round(0.2 * 8000));
+    // Stereo variants use different seeds/taps so left and right decorrelate.
+    const variant = makeReverbImpulse(0.55, 44100, 1);
+    expect(variant).toHaveLength(a.length);
+    expect(Array.from(variant)).not.toEqual(Array.from(a));
+    expect(variant.every((value) => Number.isFinite(value))).toBe(true);
+    // The impulse has a short pre-delay: both first samples and immediate taps are silent.
+    expect(Math.abs(a[0])).toBe(0);
+    expect(Math.abs(a[1])).toBe(0);
   });
 });

@@ -1,6 +1,17 @@
+import { getLanguage } from "../i18n";
 import { NAVIGATE_EVENT } from "./events";
 
-export type RouteName = "home" | "record" | "result" | "lab" | "help" | "quiz" | "class" | "duo";
+export type RouteName =
+  | "home"
+  | "record"
+  | "result"
+  | "lab"
+  | "help"
+  | "quiz"
+  | "class"
+  | "classroom"
+  | "missions"
+  | "duo";
 
 export type ParsedLocation = {
   route: RouteName;
@@ -9,7 +20,18 @@ export type ParsedLocation = {
   unknown?: boolean;
 };
 
-const ROUTES: readonly RouteName[] = ["home", "record", "result", "lab", "help", "quiz", "class", "duo"];
+const ROUTES: readonly RouteName[] = [
+  "home",
+  "record",
+  "result",
+  "lab",
+  "help",
+  "quiz",
+  "class",
+  "classroom",
+  "missions",
+  "duo",
+];
 
 export const ROUTE_TITLES: Record<RouteName, string> = {
   home: "목소리 변신 연구소",
@@ -19,8 +41,28 @@ export const ROUTE_TITLES: Record<RouteName, string> = {
   help: "소리 원리 · 목소리 변신 연구소",
   quiz: "소리 원리 퀴즈 · 목소리 변신 연구소",
   class: "수업 카드 · 목소리 변신 연구소",
+  classroom: "수업 모드 · 목소리 변신 연구소",
+  missions: "탐구 미션 · 목소리 변신 연구소",
   duo: "대화 장면 · 목소리 변신 연구소",
 };
+
+const ROUTE_TITLES_EN: Record<RouteName, string> = {
+  home: "Voice Lab",
+  record: "Record · Voice Lab",
+  result: "Result · Voice Lab",
+  lab: "Workbench · Voice Lab",
+  help: "Sound guide · Voice Lab",
+  quiz: "Sound quiz · Voice Lab",
+  class: "Lesson card · Voice Lab",
+  classroom: "Class mode · Voice Lab",
+  missions: "Inquiry missions · Voice Lab",
+  duo: "Dialogue scene · Voice Lab",
+};
+
+/** Localized document title for the active route. */
+export function routeTitle(route: RouteName): string {
+  return getLanguage() === "en" ? ROUTE_TITLES_EN[route] : ROUTE_TITLES[route];
+}
 
 function decodeSafe(value: string): string {
   try {

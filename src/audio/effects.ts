@@ -3,11 +3,19 @@ import {
   makeEffectPlan,
   makeReverbImpulse,
 } from "../domain/effect-plan";
-import { applyGain, normalizePeak } from "../domain/peaks";
+import { finalizeEffectLevel } from "../domain/loudness";
+import { applyGain } from "../domain/peaks";
 import type { EffectParams } from "../domain/types";
 import { TARGET_SAMPLE_RATE, resampleToMono } from "./buffer-utils";
 
 export const EFFECT_ERROR_MESSAGE = "이 효과를 적용하지 못했어요. 다시 시도해 주세요.";
+
+export type EffectRenderOptions = {
+  /** Match perceived loudness (active RMS) instead of peak-only normalisation. */
+  autoLevel?: boolean;
+  /** Render two channels (chorus spread + stereo reverb impulse). */
+  stereo?: boolean;
+};
 
 export class EffectRenderError extends Error {
   readonly code = "effect";
@@ -24,12 +32,14 @@ function safeFrequency(frequency: number): number {
 /**
  * Render one effect chain offline. The graph mirrors domain/effect-plan.ts:
  * voices -> filters -> waveshaper -> robot AM -> echo -> reverb -> compressor.
- * The result is normalised to -1dBFS and then scaled by params.volume.
+ * The output stage loudness-matches (or peak-normalises) and then applies the
+ * user's volume. Stereo is an opt-in experiment; the default stays mono.
  */
 export async function applyParams(
   buffer: AudioBuffer,
   params: Partial<EffectParams>,
   sampleRate = TARGET_SAMPLE_RATE,
+  options: EffectRenderOptions = {},
 ): Promise<AudioBuffer> {
   if (typeof OfflineAudioContext === "undefined") {
     throw new EffectRenderError("이 브라우저에서는 효과 처리를 지원하지 않아요. 오디오 파일을 불러와 보세요.");
@@ -38,19 +48,26 @@ export async function applyParams(
 
   const safeSampleRate = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : TARGET_SAMPLE_RATE;
   const plan = makeEffectPlan(params, buffer.duration, safeSampleRate);
+  const stereo = options.stereo === true;
+  const channels = stereo ? 2 : 1;
+  const autoLevel = options.autoLevel !== false;
 
   try {
     const sourceBuffer = resampleToMono(buffer, safeSampleRate);
-    const ctx = new OfflineAudioContext(1, plan.outputSamples, safeSampleRate);
+    const ctx = new OfflineAudioContext(channels, plan.outputSamples, safeSampleRate);
 
     // --- Voices (main + optional two detuned chorus voices) -------------
     const inputBus = ctx.createGain();
+    inputBus.channelCount = channels;
+    inputBus.channelCountMode = "explicit";
+    inputBus.channelInterpretation = "speakers";
     inputBus.gain.value = 1;
 
     const startVoice = (
       rateMultiplier: number,
       gainValue: number,
       chorusDelay?: { baseSec: number; lfoHz: number; depthSec: number },
+      panValue?: number,
     ): void => {
       const source = ctx.createBufferSource();
       source.buffer = sourceBuffer;
@@ -71,7 +88,15 @@ export async function applyParams(
         source.connect(delay);
         tailNode = delay;
       }
+      if (panValue !== undefined && channels === 2) {
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = panValue;
+        tailNode.connect(panner);
+        tailNode = panner;
+      }
       const gain = ctx.createGain();
+      gain.channelCount = channels;
+      gain.channelCountMode = "explicit";
       gain.gain.value = gainValue;
       tailNode.connect(gain);
       gain.connect(inputBus);
@@ -81,8 +106,8 @@ export async function applyParams(
     startVoice(1, 1);
     if (plan.useChorus) {
       const centsFactor = Math.pow(2, plan.chorusCents / 1200);
-      startVoice(centsFactor, plan.extraVoiceGain, { baseSec: 0.012, lfoHz: 0.35, depthSec: 0.003 });
-      startVoice(1 / centsFactor, plan.extraVoiceGain, { baseSec: 0.018, lfoHz: 0.47, depthSec: 0.0035 });
+      startVoice(centsFactor, plan.extraVoiceGain, { baseSec: 0.012, lfoHz: 0.35, depthSec: 0.003 }, -0.7);
+      startVoice(1 / centsFactor, plan.extraVoiceGain, { baseSec: 0.018, lfoHz: 0.47, depthSec: 0.0035 }, 0.7);
     }
 
     // --- Tone filters, distortion -----------------------------------------
@@ -149,8 +174,11 @@ export async function applyParams(
       reverbSum.gain.value = 1;
       const convolver = ctx.createConvolver();
       convolver.normalize = true;
-      const impulse = ctx.createBuffer(1, plan.impulseSamples, safeSampleRate);
-      impulse.copyToChannel(makeReverbImpulse(plan.reverbSec, safeSampleRate), 0);
+      const impulse = ctx.createBuffer(channels, plan.impulseSamples, safeSampleRate);
+      impulse.copyToChannel(makeReverbImpulse(plan.reverbSec, safeSampleRate, 0), 0);
+      if (channels === 2) {
+        impulse.copyToChannel(makeReverbImpulse(plan.reverbSec, safeSampleRate, 1), 1);
+      }
       convolver.buffer = impulse;
       const wet = ctx.createGain();
       wet.gain.value = plan.reverbWetGain;
@@ -173,9 +201,9 @@ export async function applyParams(
     compressor.connect(ctx.destination);
 
     const rendered = await ctx.startRendering();
-    // Normalise at full volume, then scale by the user's volume so the
-    // slider has a real, monotonic effect without ever exceeding -1dBFS.
-    normalizePeak(rendered, -1);
+    // 1) loudness-match (or peak-normalise) at full volume, 2) apply the
+    // user's volume so the slider stays monotonic and safety limits hold.
+    finalizeEffectLevel(rendered, autoLevel);
     if (plan.finalVolume < 0.9999) applyGain(rendered, plan.finalVolume);
     return rendered;
   } catch (error) {

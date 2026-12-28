@@ -2,6 +2,7 @@ export type IconName =
   | "mic"
   | "upload"
   | "play"
+  | "pause"
   | "stop"
   | "download"
   | "settings"
@@ -30,6 +31,9 @@ export type IconName =
   | "book"
   | "folder"
   | "alert"
+  | "scissors"
+  | "pin"
+  | "volume"
   | "chipmunk"
   | "giant"
   | "robot"
@@ -46,6 +50,7 @@ const ICON_PATHS: Record<IconName, string> = {
   upload:
     '<path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
   play: '<path d="M7.5 4.8v14.4L19.5 12 7.5 4.8Z" fill="currentColor" stroke="none"/>',
+  pause: '<rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/>',
   download:
     '<path d="M12 4v12"/><path d="m7.5 11.5 4.5 4.5 4.5-4.5"/><path d="M4 20h16"/>',
@@ -84,6 +89,11 @@ const ICON_PATHS: Record<IconName, string> = {
     '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
   alert:
     '<path d="M12 3.8 2.8 19.5h18.4L12 3.8Z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/>',
+  scissors:
+    '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="m8.2 7.6 12 9.4M8.2 16.4l12-9.4"/>',
+  pin: '<path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 1 0-13 0C5.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10" r="2.3"/>',
+  volume:
+    '<path d="M4 9.5v5h3.6l4.9 4V5.5l-4.9 4H4Z"/><path d="M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.6 7.6 0 0 1 0 10.8"/>',
   chipmunk:
     '<path d="M13.5 2.5 5.5 13h5.2L9 21.5l8.5-12h-5.3l.8-7Z"/><path d="M3.5 6.5h3.2M2.5 10.5h3"/>',
   giant:

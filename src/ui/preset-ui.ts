@@ -1,4 +1,6 @@
+import { presetChips, presetDescription, presetLabel } from "../domain/presets";
 import type { EffectParams, Preset } from "../domain/types";
+import { getLanguage } from "../i18n";
 import { escapeHtml } from "./dom";
 import { icon } from "./icons";
 
@@ -48,17 +50,19 @@ export function signalTrace(params: EffectParams): string {
 /** Static preset card used on the home screen (not a control until a clip exists). */
 export function presetCardHtml(preset: Preset, index: number): string {
   const channel = String(index + 1).padStart(2, "0");
+  const language = getLanguage();
+  const label = presetLabel(preset, language);
   return `
     <article class="preset-card" data-preset="${preset.id}">
       <div class="preset-card__top">
         <span class="preset-card__icon">${icon(preset.icon, 24)}</span>
         <span class="preset-card__ch">CH ${channel}</span>
       </div>
-      <h3 class="preset-card__title">${escapeHtml(preset.label)}</h3>
-      <p class="preset-card__desc">${escapeHtml(preset.description)}</p>
+      <h3 class="preset-card__title">${escapeHtml(label)}</h3>
+      <p class="preset-card__desc">${escapeHtml(presetDescription(preset, language))}</p>
       <div class="preset-card__trace">${signalTrace(preset.params)}</div>
-      <ul class="preset-card__chips" aria-label="${escapeHtml(preset.label)} 핵심 설정">
-        ${preset.chips.map((chip) => `<li>${escapeHtml(chip)}</li>`).join("")}
+      <ul class="preset-card__chips" aria-label="${escapeHtml(label)} ${language === "en" ? "key settings" : "핵심 설정"}">
+        ${presetChips(preset, language).map((chip) => `<li>${escapeHtml(chip)}</li>`).join("")}
       </ul>
     </article>
   `;
@@ -66,12 +70,13 @@ export function presetCardHtml(preset: Preset, index: number): string {
 
 /** Selectable preset button used on the result screen. */
 export function presetPickHtml(preset: Preset, selected: boolean): string {
+  const language = getLanguage();
   return `
     <button type="button" class="preset-pick" data-preset="${preset.id}" aria-pressed="${selected ? "true" : "false"}">
       <span class="preset-pick__icon">${icon(preset.icon, 21)}</span>
       <span class="preset-pick__body">
-        <span class="preset-pick__label">${escapeHtml(preset.label)}</span>
-        <span class="preset-pick__desc">${escapeHtml(preset.description)}</span>
+        <span class="preset-pick__label">${escapeHtml(presetLabel(preset, language))}</span>
+        <span class="preset-pick__desc">${escapeHtml(presetDescription(preset, language))}</span>
       </span>
       <span class="preset-pick__check" aria-hidden="true">${icon("check", 16)}</span>
     </button>

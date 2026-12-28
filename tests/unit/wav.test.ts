@@ -55,13 +55,19 @@ describe("encodeWav", () => {
     expect(view.getUint32(4, true)).toBe(36);
   });
 
-  it("averages stereo channels into mono PCM", async () => {
+  it("encodes a two-channel buffer as interleaved stereo PCM", async () => {
     const stereo = fakeBuffer([
       [1, 0, 0.5],
       [-1, 0, 0.5],
     ]);
-    const { samples } = await parseWav(encodeWav(stereo));
-    expect(samples).toEqual([0, 0, 16384]);
+    const blob = encodeWav(stereo);
+    const { bytes, view, samples } = await parseWav(blob);
+    expect(bytes.length).toBe(44 + 3 * 4);
+    expect(view.getUint16(22, true)).toBe(2); // channels
+    expect(view.getUint32(28, true)).toBe(44100 * 4); // byte rate
+    expect(view.getUint16(32, true)).toBe(4); // block align
+    expect(view.getUint32(40, true)).toBe(12); // data bytes
+    expect(samples).toEqual([32767, -32767, 0, 0, 16384, 16384]);
   });
 
   it("uses the buffer's sample rate in the header", async () => {

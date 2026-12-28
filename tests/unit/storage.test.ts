@@ -5,13 +5,18 @@ import { getPreset } from "../../src/domain/presets";
 import {
   DEFAULT_SETTINGS,
   LAST_CUSTOM_KEY,
+  MAX_MY_PRESETS,
+  MY_PRESETS_KEY,
   SETTINGS_KEY,
   clearStoredData,
   loadLastCustom,
+  loadMyPresets,
   loadSettings,
   parseLastCustom,
+  parseMyPresets,
   parseSettings,
   saveLastCustom,
+  saveMyPresets,
   saveSettings,
 } from "../../src/storage/local";
 import { createMemoryStorage } from "./helpers";
@@ -20,13 +25,31 @@ describe("settings storage", () => {
   it("returns defaults when nothing is stored", () => {
     const storage = createMemoryStorage();
     expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS).toEqual({ maxRecordSec: 10, volume: 0.7, reducedMotion: false, theme: "dark" });
+    expect(DEFAULT_SETTINGS).toEqual({
+      maxRecordSec: 10,
+      volume: 0.7,
+      reducedMotion: false,
+      theme: "dark",
+      autoLevel: true,
+      visualOnly: false,
+      stereo: false,
+      language: "ko",
+    });
     expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS);
   });
 
   it("saves and restores settings under the single settings key", () => {
     const storage = createMemoryStorage();
-    const custom = { maxRecordSec: 5 as const, volume: 0.4, reducedMotion: true, theme: "light" as const };
+    const custom = {
+      maxRecordSec: 5 as const,
+      volume: 0.4,
+      reducedMotion: true,
+      theme: "light" as const,
+      autoLevel: false,
+      visualOnly: true,
+      stereo: true,
+      language: "en" as const,
+    };
     expect(saveSettings(custom, storage)).toBe(true);
     expect(Array.from(storage.map.keys())).toEqual([SETTINGS_KEY]);
     expect(loadSettings(storage)).toEqual(custom);
@@ -39,7 +62,7 @@ describe("settings storage", () => {
     expect(loadSettings(createMemoryStorage({ [SETTINGS_KEY]: "broken" }))).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("validates and merges fields individually", () => {
+  it("validates, merges fields individually and migrates older settings", () => {
     expect(parseSettings(JSON.stringify({ maxRecordSec: 7, volume: 4, theme: "neon", reducedMotion: "yes" }))).toEqual({
       ...DEFAULT_SETTINGS,
       volume: 1,
@@ -50,12 +73,29 @@ describe("settings storage", () => {
       volume: 0,
     });
     expect(parseSettings(JSON.stringify({ theme: "light" }))).toEqual({ ...DEFAULT_SETTINGS, theme: "light" });
-    expect(parseSettings(JSON.stringify({ maxRecordSec: 10, volume: 0.25, reducedMotion: false, theme: "dark" }))).toEqual({
+    // v1 settings written before the 2nd improvement round have no new fields.
+    expect(
+      parseSettings(JSON.stringify({ maxRecordSec: 10, volume: 0.25, reducedMotion: false, theme: "dark" })),
+    ).toEqual({
       maxRecordSec: 10,
       volume: 0.25,
       reducedMotion: false,
       theme: "dark",
+      autoLevel: true,
+      visualOnly: false,
+      stereo: false,
+      language: "ko",
     });
+    expect(
+      parseSettings(
+        JSON.stringify({ autoLevel: false, visualOnly: "yes", stereo: 1, language: "fr", theme: "light" }),
+      ),
+    ).toEqual({
+      ...DEFAULT_SETTINGS,
+      autoLevel: false,
+      theme: "light",
+    });
+    expect(parseSettings(JSON.stringify({ language: "en" })).language).toBe("en");
   });
 
   it("survives storage that throws", () => {
@@ -100,11 +140,14 @@ describe("lastCustom storage", () => {
     expect(parseLastCustom(JSON.stringify(DEFAULT_EFFECT_PARAMS))).toEqual(DEFAULT_EFFECT_PARAMS);
   });
 
-  it("writes only the two documented keys and clears only those", () => {
+  it("writes only the three documented keys and clears only those", () => {
     const storage = createMemoryStorage({ "some-other-app": "keep me" });
     saveSettings(DEFAULT_SETTINGS, storage);
     saveLastCustom(DEFAULT_EFFECT_PARAMS, storage);
-    expect(Array.from(storage.map.keys()).sort()).toEqual([LAST_CUSTOM_KEY, SETTINGS_KEY, "some-other-app"].sort());
+    saveMyPresets([{ name: "테스트", params: DEFAULT_EFFECT_PARAMS }], storage);
+    expect(Array.from(storage.map.keys()).sort()).toEqual(
+      [LAST_CUSTOM_KEY, MY_PRESETS_KEY, SETTINGS_KEY, "some-other-app"].sort(),
+    );
     expect(clearStoredData(storage)).toBe(true);
     expect(Array.from(storage.map.keys())).toEqual(["some-other-app"]);
   });
@@ -119,6 +162,43 @@ describe("lastCustom storage", () => {
     expect(allValues).not.toContain("filename");
     expect(allValues).not.toContain(getPreset("robot").params.rate.toString().repeat(4));
     expect(encodeFx(DEFAULT_EFFECT_PARAMS).startsWith("1.")).toBe(true);
+  });
+});
+
+describe("myPresets storage", () => {
+  it("round-trips named recipes, sanitises names and caps at five items", () => {
+    const storage = createMemoryStorage();
+    expect(loadMyPresets(storage)).toEqual([]);
+    const entries = Array.from({ length: 7 }, (_, index) => ({
+      name: `설정 ${index + 1}`,
+      params: { ...DEFAULT_EFFECT_PARAMS, rate: 1 + index / 100 },
+    }));
+    expect(saveMyPresets(entries, storage)).toBe(true);
+    const loaded = loadMyPresets(storage);
+    expect(loaded).toHaveLength(MAX_MY_PRESETS);
+    expect(loaded[0]).toEqual(entries[0]);
+    expect(loaded[4].name).toBe("설정 5");
+    expect(Array.from(storage.map.keys())).toEqual([MY_PRESETS_KEY]);
+
+    const sanitised = parseMyPresets(
+      JSON.stringify([
+        { name: "  이름\u0000정리  ", params: DEFAULT_EFFECT_PARAMS },
+        { name: "", params: DEFAULT_EFFECT_PARAMS },
+        { name: "잘못된 값", params: { ...DEFAULT_EFFECT_PARAMS, rate: 99 } },
+        "not an object",
+      ]),
+    );
+    expect(sanitised).toHaveLength(2);
+    expect(sanitised[0].name).toBe("이름정리");
+    expect(sanitised[1].name).toBe("내 설정 2");
+  });
+
+  it("rejects corrupt data and handles unavailable storage", () => {
+    expect(parseMyPresets("{broken")).toEqual([]);
+    expect(parseMyPresets(JSON.stringify({ not: "array" }))).toEqual([]);
+    expect(parseMyPresets(null)).toEqual([]);
+    expect(loadMyPresets(null)).toEqual([]);
+    expect(saveMyPresets([], null)).toBe(false);
   });
 });
 

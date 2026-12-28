@@ -51,95 +51,95 @@
     box-shadow: none !important;
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 12pt;
-    line-height: 1.48;
+    font-size: 11.8pt;
+    line-height: 1.44;
     overflow: visible !important;
   }
 
   .print-sheet .sheet-head {
-    padding-bottom: 9px;
+    padding-bottom: 8px;
   }
 
   .print-sheet .brand-mark {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
   }
 
   .print-sheet .sheet-brand strong {
-    font-size: 12.6pt;
+    font-size: 12pt;
   }
 
   .print-sheet .sheet-brand span {
-    font-size: 8.6pt;
+    font-size: 8.4pt;
   }
 
   .print-sheet .sheet-meta {
-    font-size: 9.2pt;
+    font-size: 8.8pt;
   }
 
   .print-sheet .sheet-title {
-    padding: 13px 0 12px;
+    padding: 10px 0;
   }
 
   .print-sheet .sheet-kicker {
-    font-size: 8.6pt;
-    margin-bottom: 4px;
+    font-size: 8.4pt;
+    margin-bottom: 3px;
   }
 
   .print-sheet .sheet-title h1 {
-    margin-bottom: 8px;
-    font-size: 21pt;
-    line-height: 1.22;
+    margin-bottom: 6px;
+    font-size: 19.5pt;
+    line-height: 1.2;
   }
 
   .print-sheet .sheet-goal {
-    font-size: 10.4pt;
-    line-height: 1.5;
+    font-size: 9.9pt;
+    line-height: 1.42;
   }
 
   .print-sheet .sheet-section {
-    padding-top: 12px;
+    padding-top: 10px;
   }
 
   .print-sheet .sheet-section h2 {
-    margin-bottom: 7px;
-    font-size: 12.8pt;
+    margin-bottom: 6px;
+    font-size: 12pt;
   }
 
   .print-sheet .sheet-section h2 span {
-    font-size: 8.6pt;
+    font-size: 8.4pt;
   }
 
   .print-sheet .flow-list {
-    gap: 2px;
+    gap: 0;
   }
 
   .print-sheet .flow-list li {
-    grid-template-columns: 58px minmax(0, 1fr);
-    gap: 10px;
-    padding: 6px 0;
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 8px;
+    padding: 4.5px 0;
   }
 
   .print-sheet .flow-time {
-    font-size: 9pt;
+    font-size: 8.8pt;
   }
 
   .print-sheet .flow-body strong {
-    font-size: 10.9pt;
-    line-height: 1.36;
-    margin-bottom: 2px;
+    font-size: 10.6pt;
+    line-height: 1.32;
+    margin-bottom: 1px;
   }
 
   .print-sheet .flow-body p {
-    font-size: 10pt;
-    line-height: 1.48;
+    font-size: 9.8pt;
+    line-height: 1.42;
   }
 
   .print-sheet .sheet-lower {
     grid-template-columns: 1.05fr 0.95fr !important;
     gap: 16px !important;
-    margin-top: 11px;
-    padding-top: 11px;
+    margin-top: 10px;
+    padding-top: 10px;
   }
 
   .print-sheet .sheet-lower .sheet-section {
@@ -148,20 +148,20 @@
 
   .print-sheet .question-list,
   .print-sheet .note-list {
-    gap: 5px;
-    font-size: 10pt;
-    line-height: 1.52;
+    gap: 4px;
+    font-size: 9.8pt;
+    line-height: 1.46;
   }
 
   .print-sheet .question-list {
-    padding-left: 19px;
+    padding-left: 17px;
   }
 
   .print-sheet .sheet-foot {
-    margin-top: 11px;
-    padding-top: 8px;
-    font-size: 8.6pt;
-    line-height: 1.42;
+    margin-top: 9px;
+    padding-top: 7px;
+    font-size: 8.4pt;
+    line-height: 1.38;
   }
 
   .print-sheet section,

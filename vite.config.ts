@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
@@ -10,6 +10,7 @@ const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_PRECACHE = [
   "manifest.webmanifest",
   "favicon.svg",
+  "pcm-recorder-worklet.js",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",
@@ -36,7 +37,7 @@ function voiceLabPlugin(): Plugin {
         .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
         .replace("connect-src 'none'", "connect-src 'self' ws: wss:");
     },
-    generateBundle(_options, bundle) {
+    writeBundle(options, bundle) {
       if (!isBuild) return;
       const assetFiles = Object.keys(bundle)
         .filter((file) => !file.endsWith(".map") && file !== "sw.js")
@@ -108,7 +109,8 @@ self.addEventListener("fetch", (event) => {
           return response;
         } catch {
           const cached =
-            (await caches.match(toScopeUrl("./index.html"))) || (await caches.match(toScopeUrl("./")));
+            (await caches.match(toScopeUrl("./index.html"), { ignoreVary: true })) ||
+            (await caches.match(toScopeUrl("./"), { ignoreVary: true }));
           return (
             cached ||
             new Response("<!doctype html><meta charset='utf-8'><title>오프라인</title><p>오프라인 상태예요.</p>", {
@@ -124,7 +126,7 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     (async () => {
-      const cached = await caches.match(request, { ignoreSearch: true });
+      const cached = await caches.match(request, { ignoreSearch: true, ignoreVary: true });
       if (cached) return cached;
       try {
         const response = await fetch(request);
@@ -141,7 +143,9 @@ self.addEventListener("fetch", (event) => {
 });
 `;
 
-      this.emitFile({ type: "asset", fileName: "sw.js", source: swSource });
+      // Write directly (writeBundle runs after Vite has emitted CSS, so the
+      // precache list includes the stylesheet and every lazy chunk).
+      writeFileSync(path.join(options.dir ?? path.join(projectRoot, "dist"), "sw.js"), swSource);
     },
   };
 }

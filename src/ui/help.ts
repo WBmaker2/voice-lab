@@ -1,4 +1,5 @@
 import { PRESETS, getPreset } from "../domain/presets";
+import { getLanguage, tr } from "../i18n";
 import { escapeHtml } from "./dom";
 import { icon } from "./icons";
 import type { View } from "./view";
@@ -39,8 +40,13 @@ export function renderHelpView(): View {
 
     <header class="page-head">
       <p class="eyebrow">소리 원리 도움말</p>
-      <h1>귀가 아니라 눈으로도<br />변화를 확인해요</h1>
+      <h1>${getLanguage() === "en" ? "See the change, not only hear it" : "귀가 아니라 눈으로도<br />변화를 확인해요"}</h1>
       <p>목소리 변신은 마법이 아니라 소리의 파형을 다루는 일이에요. 속도, 진폭, 주파수 대역, 늦게 도착하는 소리—네 가지 재료만 알면 아홉 가지 변신이 모두 설명돼요.</p>
+      ${
+        getLanguage() === "en"
+          ? `<p class="help-lang-note">${icon("info", 15)} ${tr("", "English mode translates the main controls and activity cards. This detailed principle guide remains in Korean for now.")}</p>`
+          : ""
+      }
     </header>
 
     <div class="help-layout">
@@ -167,6 +173,20 @@ export function renderHelpView(): View {
           <a class="btn btn--primary" href="#/quiz">${icon("lightbulb", 18)} 소리 원리 퀴즈 풀기</a>
           <a class="btn btn--secondary" href="#/class">${icon("book", 18)} 교사용 40분 수업 카드</a>
           <a class="btn btn--ghost" href="#/lab">${icon("flask", 18)} 실험실에서 직접 조절하기</a>
+        </section>
+        <section class="panel help-side__panel" aria-labelledby="help-offline-title">
+          <h2 id="help-offline-title" class="panel-title panel-title--small">${icon("download", 18)} 오프라인·설치 안내</h2>
+          <ul class="unit-list">
+            <li>한 번 방문하면 화면·파일 불러오기·효과 처리·다운로드가 오프라인에서도 동작해요.</li>
+            <li>브라우저 주소창의 ‘앱 설치’ 또는 ‘홈 화면에 추가’로 앱처럼 열 수 있어요. 실험실·퀴즈 바로가기도 함께 설치돼요.</li>
+            <li>새 버전이 준비되면 화면 아래에 ‘새 버전이 준비됐어요’ 안내가 나타나요. 눌러서 새로고침하면 최신 버전으로 바뀌어요.</li>
+            <li>마이크 권한은 브라우저 정책에 따라 오프라인에서 제한될 수 있어요. 파일 불러오기와 효과 처리는 그대로 됩니다.</li>
+          </ul>
+        </section>
+        <section class="panel help-side__panel" aria-labelledby="help-feedback-title">
+          <h2 id="help-feedback-title" class="panel-title panel-title--small">${icon("chat", 18)} 선생님·학생 의견</h2>
+          <p class="share-note">분석 도구 없이 자발적으로 의견을 받아요. 불편한 점이나 수업 아이디어를 GitHub 이슈에 남겨 주세요. 버튼을 누를 때만 외부로 이동해요.</p>
+          <a class="btn btn--secondary btn--small" href="https://github.com/WBmaker2/voice-lab/issues" target="_blank" rel="noopener noreferrer">${icon("chat", 16)} 의견 남기기 (GitHub Issues)</a>
         </section>
         <section class="panel help-side__panel" aria-labelledby="help-unit-title">
           <h2 id="help-unit-title" class="panel-title panel-title--small">${icon("info", 18)} 단위를 알면 더 쉬워요</h2>

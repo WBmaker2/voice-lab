@@ -156,26 +156,57 @@ export function makeDistortionCurve(drive: number, points = DISTORTION_POINTS): 
 }
 
 /**
- * Deterministic exponentially decaying noise impulse. A fixed PRNG seed keeps
- * renders identical between runs and avoids storing any audio asset.
+ * Deterministic room impulse with pre-delay, a few early reflections and a
+ * progressively darkening noise tail (high frequencies decay faster than low
+ * frequencies, like a real room). `variant` shuffles the seed/early taps so a
+ * stereo reverb can use two slightly different impulses.
  */
-export function makeReverbImpulse(seconds: number, sampleRate: number): Float32Array<ArrayBuffer> {
+export function makeReverbImpulse(
+  seconds: number,
+  sampleRate: number,
+  variant = 0,
+): Float32Array<ArrayBuffer> {
   const safeSec = Math.min(4, Math.max(0.2, Number.isFinite(seconds) ? seconds : 1.5));
-  const length = Math.max(1, Math.round(safeSec * sampleRate));
+  const sr = Math.max(1, sampleRate);
+  const length = Math.max(1, Math.round(safeSec * sr));
   const impulse = new Float32Array(new ArrayBuffer(length * 4));
-  let state = 0x2f6e2b1;
-  const startOffset = Math.min(length - 1, Math.round(0.006 * sampleRate));
-  for (let i = 0; i < length; i += 1) {
-    // xorshift32 deterministic noise in [-1, 1]
+  const safeVariant = Math.max(0, Math.floor(variant));
+  let state = (0x2f6e2b1 ^ (safeVariant * 0x9e3779b1)) >>> 0 || 0x2f6e2b1;
+  const preDelaySec = 0.006 + safeVariant * 0.0023;
+  const startOffset = Math.min(length - 1, Math.round(preDelaySec * sr));
+
+  // Early reflections: four short, discrete bounces with alternating signs.
+  const tapScale = safeVariant % 2 === 0 ? 1 : 1.09;
+  const tapOffsets = [0.011, 0.021, 0.034, 0.049].map((tap) => tap * tapScale);
+  const tapAmplitudes = [0.34, -0.26, 0.19, -0.14];
+  if (safeVariant % 2 === 1) {
+    tapAmplitudes.reverse();
+  }
+  for (let t = 0; t < tapOffsets.length; t += 1) {
+    const index = startOffset + Math.round(tapOffsets[t] * sr);
+    if (index < length) impulse[index] += tapAmplitudes[t];
+  }
+
+  // Filtered noise tail. The one-pole low-pass cutoff falls over time so the
+  // tail loses its hiss as it decays.
+  const tailLength = Math.max(1, length - startOffset);
+  const fadeInFrames = Math.max(1, Math.min(tailLength, Math.round(0.012 * sr)));
+  let lowpass = 0;
+  const baseCutoff = safeVariant % 2 === 0 ? 6200 : 5600;
+  for (let i = startOffset; i < length; i += 1) {
     state ^= state << 13;
     state ^= state >>> 17;
     state ^= state << 5;
     state >>>= 0;
     const noise = (state / 0xffffffff) * 2 - 1;
+    const local = (i - startOffset) / Math.max(1, tailLength - 1);
+    const cutoff = 1300 + (baseCutoff - 1300) * Math.pow(1 - local, 1.6);
+    const alpha = 1 - Math.exp((-2 * Math.PI * cutoff) / sr);
+    lowpass += alpha * (noise - lowpass);
+    const rise = Math.min(1, (i - startOffset + 1) / fadeInFrames);
     const t = i / Math.max(1, length - 1);
-    const rise = i < startOffset ? i / Math.max(1, startOffset) : 1;
-    const decay = Math.pow(1 - t, 2.4) * Math.exp(-4.2 * t);
-    impulse[i] = noise * rise * decay;
+    const decay = Math.pow(1 - t, 2.35) * Math.exp(-3.4 * t);
+    impulse[i] += lowpass * rise * decay * 0.92;
   }
   return impulse;
 }

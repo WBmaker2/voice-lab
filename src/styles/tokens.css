@@ -80,6 +80,11 @@ html[data-theme="dark"] {
   --wave-grid: rgba(153, 195, 203, 0.2);
   --wave-bg: #081421;
   --wave-accent: var(--accent);
+  --spec-bg: #081421;
+  --spec-0: #09162b;
+  --spec-1: #145a80;
+  --spec-2: #2fd6c2;
+  --spec-3: #ffe37a;
 
   --brand-mark-bg: #0e2638;
   --brand-mark-border: #2c5b6b;
@@ -157,6 +162,11 @@ html[data-theme="light"] {
   --wave-grid: rgba(7, 52, 62, 0.16);
   --wave-bg: #f3f8f8;
   --wave-accent: var(--accent);
+  --spec-bg: #f3f8f8;
+  --spec-0: #f3f8f8;
+  --spec-1: #a7dedc;
+  --spec-2: #1a8d7e;
+  --spec-3: #8a4300;
 
   --brand-mark-bg: #0a3037;
   --brand-mark-border: #0a3037;

@@ -1,9 +1,9 @@
 export const PLAYBACK_GAIN = 0.8;
 export const SEQUENCE_GAP_SEC = 1.5;
 
-export type PlayKind = "original" | "result" | "sequence" | "duo";
+export type PlayKind = "original" | "result" | "sequence" | "duo" | "pin";
 
-export type PlaybackPhase = "idle" | "original" | "gap" | "result" | "duo";
+export type PlaybackPhase = "idle" | "original" | "gap" | "result" | "duo" | "pin";
 
 export type PlaybackState = {
   kind: PlayKind | null;
@@ -67,6 +67,7 @@ export class Player {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private volume = 0.7;
+  private playbackEnabled = true;
   private session: Session | null = null;
   private listeners = new Set<PlaybackListener>();
   private state: PlaybackState = { ...IDLE_PLAYBACK_STATE };
@@ -104,6 +105,16 @@ export class Player {
     }
   }
 
+  /** Visual-only mode ("quiet lab") disables and stops all playback. */
+  setPlaybackEnabled(enabled: boolean): void {
+    this.playbackEnabled = enabled;
+    if (!enabled) this.stop();
+  }
+
+  get isPlaybackEnabled(): boolean {
+    return this.playbackEnabled;
+  }
+
   private ensureContext(): AudioContext {
     if (!this.ctx) {
       const Ctor: typeof AudioContext | undefined =
@@ -126,24 +137,35 @@ export class Player {
   }
 
   playOriginal(buffer: AudioBuffer): void {
+    if (!this.playbackEnabled) return;
     this.start("original", [
       { buffer, phase: "original", label: "원본", startOffsetSec: 0, segmentDurationSec: buffer.duration },
     ]);
   }
 
   playResult(buffer: AudioBuffer): void {
+    if (!this.playbackEnabled) return;
     this.start("result", [
       { buffer, phase: "result", label: "변신", startOffsetSec: 0, segmentDurationSec: buffer.duration },
     ]);
   }
 
   playDuo(buffer: AudioBuffer): void {
+    if (!this.playbackEnabled) return;
     this.start("duo", [
       { buffer, phase: "duo", label: "대화 장면", startOffsetSec: 0, segmentDurationSec: buffer.duration },
     ]);
   }
 
+  playPin(buffer: AudioBuffer, label: string): void {
+    if (!this.playbackEnabled) return;
+    this.start("pin", [
+      { buffer, phase: "pin", label: label || "비교 핀", startOffsetSec: 0, segmentDurationSec: buffer.duration },
+    ]);
+  }
+
   playSequence(original: AudioBuffer, result: AudioBuffer, gapSec = SEQUENCE_GAP_SEC): void {
+    if (!this.playbackEnabled) return;
     this.start("sequence", [
       { buffer: original, phase: "original", label: "원본", startOffsetSec: 0, segmentDurationSec: original.duration },
       {
@@ -165,6 +187,7 @@ export class Player {
   }
 
   private start(kind: PlayKind, specs: SegmentSpec[]): void {
+    if (!this.playbackEnabled) return;
     if (specs.length === 0) return;
     this.stopInternal();
 

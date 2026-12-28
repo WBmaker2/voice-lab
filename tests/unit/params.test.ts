@@ -244,6 +244,31 @@ describe("tone mapping and descriptions", () => {
     expect(describeParamChips(CORE_PRESETS[3].params).some((chip) => chip.includes("280ms"))).toBe(true);
   });
 
+  it("renders English chips and custom explanation lines when language is en", () => {
+    const chips = describeParamChips(CORE_PRESETS[2].params, "en");
+    expect(chips).toContain("Band-pass 500–2,800Hz");
+    expect(chips.join(" | ")).toContain("Robot wobble 60% · 45Hz");
+    const lines = describeCustomParams(
+      {
+        ...DEFAULT_EFFECT_PARAMS,
+        rate: 0.8,
+        robotMix: 0.3,
+        highpassHz: 400,
+        drive: 2.5,
+        volume: 0.5,
+      },
+      "en",
+    );
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain("×0.80");
+    expect(lines[0]).toContain("1.25×");
+    expect(lines[1]).toContain("Robot wobble 30%");
+    expect(lines[2]).toContain("Sounds below 400Hz are reduced.");
+    expect(lines[2]).toContain("400Hz");
+    expect(lines[2]).toContain("drive 2.5");
+    expect(lines[2]).toContain("50%");
+  });
+
   it("mentions rate, reverb, chorus, drive and volume in chips when present", () => {
     const chips = describeParamChips({
       ...DEFAULT_EFFECT_PARAMS,

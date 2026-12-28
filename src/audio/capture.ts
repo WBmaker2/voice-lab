@@ -29,10 +29,13 @@ export type LevelInfo = {
 };
 
 export type CaptureResult = {
-  blob: Blob;
+  /** Present when the MediaRecorder fallback path was used. */
+  blob: Blob | null;
   mimeType: string;
   durationSec: number;
   autoStopped: boolean;
+  /** Present when the AudioWorklet PCM path was used. */
+  pcm?: { samples: Float32Array; sampleRate: number };
 };
 
 export type CaptureCallbacks = {
@@ -197,6 +200,11 @@ export class RecorderSession {
   private chosenMime = "";
   private levelBuffer: Uint8Array<ArrayBuffer> | null = null;
   private finalized = false;
+  // AudioWorklet PCM path (preferred). Falls back to MediaRecorder below.
+  private pcmMode = false;
+  private pcmChunks: Float32Array[] = [];
+  private pcmSampleRate = 44100;
+  private pcmNode: AudioWorkletNode | null = null;
 
   get phase(): CapturePhase {
     return this.phaseValue;
@@ -250,28 +258,6 @@ export class RecorderSession {
     this.stream = stream;
 
     try {
-      this.chosenMime = pickMimeType();
-      try {
-        this.recorder = this.chosenMime
-          ? new MediaRecorder(stream, { mimeType: this.chosenMime })
-          : new MediaRecorder(stream);
-      } catch {
-        this.chosenMime = "";
-        this.recorder = new MediaRecorder(stream);
-      }
-      this.chunks = [];
-      this.recorder.ondataavailable = (event: BlobEvent) => {
-        if (event.data && event.data.size > 0) this.chunks.push(event.data);
-      };
-      this.recorder.onstop = () => this.finalize();
-      this.recorder.onerror = () => {
-        if (this.phaseValue === "recording") {
-          void this.finish("manual").catch(() => undefined);
-        } else if (this.phaseValue === "stopping") {
-          this.finalize();
-        }
-      };
-
       this.audioCtx = new AudioContext();
       void this.audioCtx.resume().catch(() => undefined);
       const source = this.audioCtx.createMediaStreamSource(stream);
@@ -281,8 +267,40 @@ export class RecorderSession {
       source.connect(this.analyser);
       this.levelBuffer = new Uint8Array(new ArrayBuffer(this.analyser.fftSize));
 
+      // Preferred path: collect raw PCM on the audio thread. This avoids codec
+      // round-trips and decodeAudioData entirely. Any failure falls through to
+      // the MediaRecorder path below.
+      const pcmReady = await this.trySetupPcmRecorder(source);
+      if ((this.phaseValue as CapturePhase) === "cancelled") {
+        throw new CaptureError("cancelled", "녹음을 취소했어요.");
+      }
+
+      if (!pcmReady) {
+        this.chosenMime = pickMimeType();
+        try {
+          this.recorder = this.chosenMime
+            ? new MediaRecorder(stream, { mimeType: this.chosenMime })
+            : new MediaRecorder(stream);
+        } catch {
+          this.chosenMime = "";
+          this.recorder = new MediaRecorder(stream);
+        }
+        this.chunks = [];
+        this.recorder.ondataavailable = (event: BlobEvent) => {
+          if (event.data && event.data.size > 0) this.chunks.push(event.data);
+        };
+        this.recorder.onstop = () => this.finalize();
+        this.recorder.onerror = () => {
+          if (this.phaseValue === "recording") {
+            void this.finish("manual").catch(() => undefined);
+          } else if (this.phaseValue === "stopping") {
+            this.finalize();
+          }
+        };
+      }
+
       this.startedAt = Date.now();
-      this.recorder.start(250);
+      if (this.recorder) this.recorder.start(250);
       this.phaseValue = "recording";
       this.callbacks.onTick?.(0, this.maxSec);
       this.callbacks.onLevel?.(levelFromRms(0));
@@ -290,12 +308,65 @@ export class RecorderSession {
     } catch (error) {
       this.stopStreamTracks();
       this.closeAudio();
+      if ((this.phaseValue as CapturePhase) === "cancelled" || (error instanceof CaptureError && error.code === "cancelled")) {
+        this.phaseValue = "cancelled";
+        throw new CaptureError("cancelled", "녹음을 취소했어요.");
+      }
       this.phaseValue = "error";
       if (error instanceof CaptureError) throw error;
       throw new CaptureError(
         "failed",
         "녹음을 시작하지 못했어요. 잠시 후 다시 시도하거나, 아래에서 오디오 파일을 불러와 보세요.",
       );
+    }
+  }
+
+  private async trySetupPcmRecorder(source: MediaStreamAudioSourceNode): Promise<boolean> {
+    const ctx = this.audioCtx;
+    if (!ctx || !ctx.audioWorklet || typeof AudioWorkletNode === "undefined") return false;
+    try {
+      const workletUrl = new URL("pcm-recorder-worklet.js", document.baseURI).href;
+      await ctx.audioWorklet.addModule(workletUrl);
+      if (!this.audioCtx || this.phaseValue === "cancelled") return false;
+      const node = new AudioWorkletNode(ctx, "pcm-recorder", {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+        channelCount: 1,
+        channelCountMode: "explicit",
+        channelInterpretation: "speakers",
+      });
+      const silent = ctx.createGain();
+      silent.gain.value = 0;
+      this.pcmChunks = [];
+      this.pcmSampleRate = ctx.sampleRate;
+      node.port.onmessage = (event: MessageEvent) => {
+        const data = event.data as { type?: string; samples?: Float32Array } | null;
+        if (!data) return;
+        if (data.type === "chunk" && data.samples instanceof Float32Array) {
+          this.pcmChunks.push(data.samples);
+        } else if (data.type === "flushed") {
+          this.finalize();
+        }
+      };
+      node.onprocessorerror = () => {
+        if (this.phaseValue === "recording") {
+          void this.finish("manual").catch(() => undefined);
+        } else if (this.phaseValue === "stopping") {
+          this.finalize();
+        }
+      };
+      source.connect(node);
+      node.connect(silent);
+      silent.connect(ctx.destination);
+      this.pcmNode = node;
+      this.pcmMode = true;
+      return true;
+    } catch {
+      this.pcmMode = false;
+      this.pcmNode = null;
+      this.pcmChunks = [];
+      return false;
     }
   }
 
@@ -319,7 +390,13 @@ export class RecorderSession {
     this.phaseValue = "cancelled";
     this.clearTimers();
     this.stopStreamTracks();
+    if (this.pcmNode) {
+      this.pcmNode.port.onmessage = null;
+      this.pcmNode.onprocessorerror = null;
+    }
     this.closeAudio();
+    this.pcmChunks = [];
+    this.pcmMode = false;
 
     const recorder = this.recorder;
     if (recorder) {
@@ -388,6 +465,18 @@ export class RecorderSession {
       );
     }
 
+    if (this.pcmMode) {
+      // Flush the worklet's remaining samples, then release the microphone.
+      try {
+        this.pcmNode?.port.postMessage({ type: "flush" });
+      } catch {
+        queueMicrotask(() => this.finalize());
+      }
+      this.stopStreamTracks();
+      this.safetyTimer = window.setTimeout(() => this.finalize(), 900);
+      return this.stopPromise;
+    }
+
     const recorder = this.recorder;
     // Ask MediaRecorder to flush its final chunk, then release the microphone
     // in the same tick. Remaining chunks are already held in memory.
@@ -414,6 +503,43 @@ export class RecorderSession {
     this.clearTimers();
     this.stopStreamTracks();
     this.closeAudio();
+
+    if (this.pcmMode) {
+      const sampleRate = this.pcmSampleRate;
+      const total = this.pcmChunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      const frames = Math.min(total, Math.round(this.maxSec * sampleRate));
+      if (frames <= 0) {
+        this.phaseValue = "error";
+        const reject = this.rejectStop;
+        this.resolveStop = null;
+        this.rejectStop = null;
+        reject?.(new CaptureError("empty", "녹음을 읽지 못했어요. 다시 시도해 주세요."));
+        return;
+      }
+      const samples = new Float32Array(frames);
+      let offset = 0;
+      for (const chunk of this.pcmChunks) {
+        if (offset >= frames) break;
+        const take = Math.min(chunk.length, frames - offset);
+        samples.set(chunk.subarray(0, take), offset);
+        offset += take;
+      }
+      this.pcmChunks = [];
+      const durationSec = Math.max(0.05, frames / sampleRate);
+      this.phaseValue = "done";
+      const result: CaptureResult = {
+        blob: null,
+        mimeType: "audio/pcm",
+        durationSec,
+        autoStopped: this.finishReason === "auto",
+        pcm: { samples, sampleRate },
+      };
+      const resolve = this.resolveStop;
+      this.resolveStop = null;
+      this.rejectStop = null;
+      resolve?.(result);
+      return;
+    }
 
     const mimeType = this.recorder?.mimeType || this.chosenMime || "audio/webm";
     const blob = new Blob(this.chunks, { type: mimeType });
@@ -460,6 +586,7 @@ export class RecorderSession {
     this.audioCtx = null;
     this.analyser = null;
     this.levelBuffer = null;
+    this.pcmNode = null;
     if (ctx) {
       try {
         void ctx.close().catch(() => undefined);
