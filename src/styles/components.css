@@ -538,6 +538,8 @@
 .site-nav__link[aria-current="page"] {
   color: var(--accent-ink);
   background: var(--accent);
+  /* No transition on the active state: keeps axe contrast stable on WebKit. */
+  transition: none;
 }
 
 .shell-actions {

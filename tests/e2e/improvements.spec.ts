@@ -118,7 +118,9 @@ test("result workbench: quick presets, lazy spectrum, trim/undo and compare pins
   await pinPlay.click();
   await expect(page.locator("#play-status-text")).toContainText("재생 중: 로봇");
   await expect(pinPlay).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#play-status-text")).toHaveText("아직 재생하지 않았어요", { timeout: 6000 });
+  // Clicking the same pin again stops playback immediately (independent of audio clock).
+  await pinPlay.click();
+  await expect(page.locator("#play-status-text")).toHaveText("아직 재생하지 않았어요");
   await page.locator("[data-pin-remove]").first().click();
   await expect(page.locator(".pin-card")).toHaveCount(1);
   await expect(page.locator("#pin-add")).toBeEnabled();

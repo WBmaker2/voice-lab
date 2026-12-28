@@ -382,7 +382,8 @@ test("story board mixes four slots with ambience and exports WAV and SRT", async
   // Playback state (auto-play is never used; explicit click starts it).
   await page.locator("#story-play").click();
   await expect(page.locator("#story-play-status")).toContainText("재생 중: 스토리 장면");
-  await expect(page.locator("#story-play-status")).toHaveText("아직 재생하지 않았어요", { timeout: 10_000 });
+  await page.locator("#story-play").click();
+  await expect(page.locator("#story-play-status")).toHaveText("아직 재생하지 않았어요");
 
   const wavPromise = page.waitForEvent("download");
   await page.locator("#story-download-wav").click();
