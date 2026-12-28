@@ -26,6 +26,10 @@ export type EffectParams = {
   chorusCents: number;
   bandpassLowHz: number;
   bandpassHighHz: number;
+  /** Body/formant EQ: -1 = bigger & warmer voice, +1 = smaller & thinner voice, 0 = off. */
+  bodyShift: number;
+  /** Pitch shift in semitones (-5..+5), independent of duration. 0 = off. */
+  pitchShift: number;
 };
 
 export type ParamKey = keyof EffectParams;
@@ -62,6 +66,12 @@ export type Settings = {
   /** Experimental stereo rendering for result-screen effects. Default off (mono). */
   stereo: boolean;
   language: Language;
+  /** Ask for a pitch/length prediction before transforming. Default off. */
+  predictionMode: boolean;
+  /** Simplified UI: four core presets, bigger buttons and minimal copy. Default off. */
+  easyMode: boolean;
+  /** Opt-in on-device project locker (IndexedDB). Default off. */
+  saveProjects: boolean;
 };
 
 export type SavedPreset = {
@@ -131,4 +141,70 @@ export type PreparedClip = {
   trimmed: boolean;
   originalDurationSec: number;
   silenceRatio: number;
+};
+
+export type PredictionPitch = "higher" | "lower" | "same";
+export type PredictionLength = "shorter" | "longer" | "same";
+
+export type PredictionInput = {
+  pitch: PredictionPitch;
+  length: PredictionLength;
+};
+
+export type PredictionRecord = {
+  label: string;
+  labelEn: string;
+  guess: PredictionInput;
+  actual: PredictionInput;
+  pitchCorrect: boolean;
+  lengthCorrect: boolean;
+  rate: number;
+};
+
+export type StoryAmbience = "none" | "rain" | "wind" | "fire";
+
+export type StorySlot = {
+  id: string;
+  original: AudioBuffer | null;
+  source: ClipSource | null;
+  name?: string;
+  effect: DuoLineEffect;
+  subtitle: string;
+  warnings: string[];
+};
+
+export type StorySlotTiming = {
+  index: number;
+  startSec: number;
+  endSec: number;
+  subtitle: string;
+};
+
+export type StoryState = {
+  title: string;
+  gapMs: number;
+  ambience: StoryAmbience;
+  slots: StorySlot[];
+  result: AudioBuffer | null;
+  resultInfo: {
+    durationSec: number;
+    rawDurationSec: number;
+    trimmed: boolean;
+    timings: StorySlotTiming[];
+  } | null;
+  processing: boolean;
+};
+
+export type SavedProjectMeta = {
+  id: string;
+  name: string;
+  savedAt: number;
+  durationSec: number;
+  sampleRate: number;
+  channels: number;
+  originalSource: ClipSource;
+  originalName?: string;
+  presetId: PresetId | null;
+  resultParams: EffectParams | null;
+  title?: string;
 };

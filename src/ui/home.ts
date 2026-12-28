@@ -1,12 +1,14 @@
 import { requestMainFileImport, startNewRecordingFlow } from "../app/actions";
 import { SETTINGS_CHANGED_EVENT } from "../app/events";
+import { navigate } from "../app/router";
 import { store } from "../app/store";
 import { formatDuration } from "../domain/format";
-import { CORE_PRESETS, EXTRA_PRESETS, getPreset, presetLabel } from "../domain/presets";
-import type { Settings } from "../domain/types";
+import { cloneParams } from "../domain/params";
+import { CORE_PRESETS, EASY_PRESET_IDS, EXTRA_PRESETS, getPreset, isPresetId, presetLabel } from "../domain/presets";
+import type { SavedProjectMeta, Settings } from "../domain/types";
 import { getLanguage, tr } from "../i18n";
 import { confirmAction } from "./dialogs";
-import { qs } from "./dom";
+import { escapeHtml, qs } from "./dom";
 import { icon } from "./icons";
 import { presetCardHtml } from "./preset-ui";
 import { showToast } from "./toast";
@@ -83,12 +85,45 @@ function resumeSectionHtml(): string {
   `;
 }
 
+function projectLockerHtml(): string {
+  if (!store.settings.saveProjects) return "";
+  return `
+    <section class="panel project-panel" id="project-panel" aria-labelledby="project-title">
+      <header class="panel-head panel-head--wrap">
+        <div>
+          <p class="eyebrow">PROJECT LOCKER</p>
+          <h2 id="project-title" class="panel-title panel-title--small">${icon("folder", 18)} ${tr("이 기기에 저장한 프로젝트", "Projects saved on this device")}</h2>
+        </div>
+        <p class="share-note">${tr("선택 기능 · 이 브라우저에만 저장 · 서버 전송 없음", "Optional · this browser only · no uploads")}</p>
+      </header>
+      <p class="field-hint">${tr(
+        "켜 둔 동안에만 현재 목소리와 효과 설정을 이 브라우저(IndexedDB)에 저장해요. 오디오는 이 기기를 떠나지 않으며 언제든 모두 지울 수 있어요.",
+        "While enabled, the current voice and effect settings are stored in this browser (IndexedDB). Audio never leaves this device, and you can delete everything anytime.",
+      )}</p>
+      <div class="project-save-row">
+        <label class="visually-hidden" for="project-name">${tr("프로젝트 이름", "Project name")}</label>
+        <input type="text" id="project-name" class="text-input" maxlength="40" autocomplete="off" placeholder="${tr("프로젝트 이름 (예: 3모둠 로봇)", "Project name (e.g. Group 3 robot)")}" />
+        <button type="button" class="btn btn--secondary btn--small" id="project-save" ${store.clip.original ? "" : "disabled"}>${icon("pin", 16)} ${tr("현재 목소리 저장", "Save current voice")}</button>
+      </div>
+      <p class="field-hint" id="project-save-hint">${store.clip.original ? tr(`현재 목소리(${formatDuration(store.clip.durationSec)})를 저장할 수 있어요.`, `You can save the current voice (${formatDuration(store.clip.durationSec)}).`) : tr("저장할 목소리가 없어요. 먼저 녹음하거나 파일을 불러와 주세요.", "No voice to save yet. Record or load a file first.")}</p>
+      <div class="project-list" id="project-list" aria-live="polite">
+        <p class="field-hint">${tr("목록을 불러오는 중…", "Loading list…")}</p>
+      </div>
+      <div class="project-footer">
+        <button type="button" class="btn btn--ghost btn--small" id="project-clear-all">${icon("trash", 16)} ${tr("저장한 프로젝트 모두 삭제", "Delete all saved projects")}</button>
+      </div>
+    </section>
+  `;
+}
+
 export function renderHome(): View {
   const el = document.createElement("div");
   el.className = "view home-view";
   const maxSec = store.settings.maxRecordSec;
   const clip = store.clip;
   const en = getLanguage() === "en";
+  const easy = store.settings.easyMode;
+  const homeCore = easy ? CORE_PRESETS.filter((preset) => EASY_PRESET_IDS.includes(preset.id)) : CORE_PRESETS;
 
   el.innerHTML = `
     <section class="hero-console" aria-labelledby="hero-title">
@@ -101,7 +136,7 @@ export function renderHome(): View {
         </p>
         <h1 id="hero-title" class="hero-title">
           <span class="hero-title__line">${tr("10초의 목소리,", "Ten seconds of voice,")}</span>
-          <span class="hero-title__line hero-title__line--accent">${tr("아홉 가지 세계.", "nine sonic worlds.")}</span>
+          <span class="hero-title__line hero-title__line--accent">${easy ? tr("네 가지 변신.", "four voices.") : tr("아홉 가지 세계.", "nine sonic worlds.")}</span>
         </h1>
         <p class="hero-lead">
           ${tr(
@@ -144,7 +179,7 @@ export function renderHome(): View {
             <div class="eq-bars">
               ${Array.from({ length: 13 }, (_, i) => `<i class="eq-bar eq-bar--${i + 1}"></i>`).join("")}
             </div>
-            <span class="dial-core__sub">9 VOICES OUT</span>
+            <span class="dial-core__sub">${easy ? "4 VOICES OUT" : "9 VOICES OUT"}</span>
           </div>
           <span class="dial-tag dial-tag--top">REC READY</span>
           <span class="dial-tag dial-tag--bottom">NO UPLOAD</span>
@@ -154,12 +189,13 @@ export function renderHome(): View {
     </section>
 
     <div data-resume-slot>${resumeSectionHtml()}</div>
+    ${projectLockerHtml()}
 
     <section class="section preset-section" aria-labelledby="preset-title">
       <header class="section-head">
         <div>
           <p class="eyebrow">TRANSFORM CARDS</p>
-          <h2 id="preset-title" class="section-title">${tr("목소리를 바꾸는 다섯 가지 카드", "Five cards that change your voice")}</h2>
+          <h2 id="preset-title" class="section-title">${easy ? tr("목소리를 바꾸는 네 가지 카드", "Four cards that change your voice") : tr("목소리를 바꾸는 다섯 가지 카드", "Five cards that change your voice")}</h2>
         </div>
         <p class="section-lead">${tr(
           "목소리를 준비한 뒤 결과 화면에서 카드를 고르면 바로 변신해요. 카드마다 무엇을 바꾸는지 먼저 읽어 보세요.",
@@ -167,11 +203,11 @@ export function renderHome(): View {
         )}</p>
       </header>
       <div class="preset-grid preset-grid--core">
-        ${CORE_PRESETS.map((preset, index) => presetCardHtml(preset, index)).join("")}
+        ${homeCore.map((preset, index) => presetCardHtml(preset, index)).join("")}
       </div>
     </section>
 
-    <section class="section preset-section" aria-labelledby="extra-title">
+    <section class="section preset-section preset-section--extra" aria-labelledby="extra-title">
       <header class="section-head section-head--compact">
         <div>
           <p class="eyebrow">MORE EFFECTS</p>
@@ -278,10 +314,20 @@ export function renderHome(): View {
           <span class="link-tile__eyebrow">CLASSROOM MODE</span>
           <strong>${tr("40분 수업 모드", "40-minute class mode")}</strong>
           <span>${tr(
-            "프로젝터에 띄워 놓고 타이머로 단계별 활동과 관찰 질문을 진행해요. 전체 화면도 지원해요.",
-            "Put it on a projector and run each step with a 40-minute timer and focus questions. Full screen included.",
+            "프로젝터에 띄워 놓고 타이머로 단계별 활동과 관찰 질문을 진행해요. 모둠 순환과 발표 모드도 지원해요.",
+            "Run each step with a 40-minute timer and focus questions on a projector. Group rotation and present mode included.",
           )}</span>
           <span class="link-tile__cta">${tr("수업 모드 열기", "Open class mode")} ${icon("arrow-right", 16)}</span>
+        </a>
+        <a class="link-tile" href="#/story" data-preset="bathroom">
+          <span class="link-tile__icon">${icon("book", 24)}</span>
+          <span class="link-tile__eyebrow">STORY BOARD</span>
+          <strong>${tr("스토리 보드 (4슬롯)", "Story board (4 slots)")}</strong>
+          <span>${tr(
+            "네 목소리에 효과와 자막을 붙이고 빗소리·바람 같은 배경음과 함께 하나의 이야기 장면으로 합쳐요. WAV와 SRT 자막으로 저장해요.",
+            "Add effects and subtitles to four voices, mix synthesized rain or wind, and join them into one scene. Export WAV and SRT subtitles.",
+          )}</span>
+          <span class="link-tile__cta">${tr("스토리 보드 열기", "Open story board")} ${icon("arrow-right", 16)}</span>
         </a>
       </div>
     </section>
@@ -344,9 +390,172 @@ export function renderHome(): View {
   };
   window.addEventListener(SETTINGS_CHANGED_EVENT, onSettings);
 
+  // --- Optional on-device project locker (IndexedDB) ---------------------
+  let destroyed = false;
+  let loadingProjectId: string | null = null;
+  const projectList = el.querySelector<HTMLElement>("#project-list");
+  const projectSaveBtn = el.querySelector<HTMLButtonElement>("#project-save");
+  const projectNameInput = el.querySelector<HTMLInputElement>("#project-name");
+  const projectClearBtn = el.querySelector<HTMLButtonElement>("#project-clear-all");
+
+  const formatSavedAt = (ts: number): string =>
+    new Date(ts).toLocaleString(en ? "en-US" : "ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  const renderProjectList = (items: SavedProjectMeta[]): void => {
+    if (!projectList) return;
+    if (items.length === 0) {
+      projectList.innerHTML = `<p class="field-hint">${tr("아직 저장한 프로젝트가 없어요.", "No saved projects yet.")}</p>`;
+      return;
+    }
+    projectList.innerHTML = items
+      .map((item) => {
+        const presetText = item.presetId && isPresetId(item.presetId) ? presetLabel(getPreset(item.presetId), getLanguage()) : item.resultParams ? tr("실험실 설정", "Lab recipe") : tr("변신 전", "Not transformed");
+        const busy = loadingProjectId === item.id;
+        return `
+          <article class="project-row" data-project-id="${escapeHtml(item.id)}">
+            <div class="project-row__info">
+              <strong>${escapeHtml(item.name)}</strong>
+              <span>${formatDuration(item.durationSec)} · ${escapeHtml(presetText)} · ${escapeHtml(formatSavedAt(item.savedAt))}${item.originalName ? ` · ${escapeHtml(item.originalName)}` : ""}</span>
+            </div>
+            <div class="project-row__actions">
+              <button type="button" class="btn btn--secondary btn--small" data-project-load="${escapeHtml(item.id)}" ${busy ? "disabled" : ""}>${busy ? tr("여는 중…", "Opening…") : tr("불러오기", "Open")}</button>
+              <button type="button" class="btn btn--ghost btn--small" data-project-delete="${escapeHtml(item.id)}" ${busy ? "disabled" : ""}>${icon("trash", 15)} ${tr("삭제", "Delete")}</button>
+            </div>
+          </article>`;
+      })
+      .join("");
+  };
+
+  const refreshProjects = async (): Promise<void> => {
+    if (!projectList) return;
+    const projects = await import("../storage/projects");
+    if (!projects.projectsSupported()) {
+      projectList.innerHTML = `<p class="field-hint">${tr("이 브라우저에서는 프로젝트 보관함을 쓸 수 없어요.", "The project locker is not available in this browser.")}</p>`;
+      return;
+    }
+    const items = await projects.listProjects();
+    if (!destroyed) renderProjectList(items);
+  };
+
+  const saveCurrentProject = async (): Promise<void> => {
+    const original = store.clip.original;
+    if (!original) return;
+    const fallbackName = store.clip.originalName
+      ? store.clip.originalName.replace(/\.[^.]+$/, "")
+      : tr(`프로젝트 ${new Date().toLocaleDateString("ko-KR")}`, `Project ${new Date().toLocaleDateString("en-US")}`);
+    const name = projectNameInput?.value.trim() || fallbackName;
+    const pcm: Float32Array[] = [];
+    for (let ch = 0; ch < original.numberOfChannels; ch += 1) {
+      pcm.push(new Float32Array(original.getChannelData(ch)));
+    }
+    const projects = await import("../storage/projects");
+    const record = projects.buildProjectRecord({
+      name,
+      pcm,
+      sampleRate: original.sampleRate,
+      durationSec: original.duration,
+      originalSource: store.clip.originalSource ?? "file",
+      originalName: store.clip.originalName,
+      presetId: store.clip.presetId,
+      resultParams: store.clip.resultParams ? cloneParams(store.clip.resultParams) : null,
+    });
+    const ok = await projects.saveProject(record);
+    if (!ok) {
+      showToast(tr("프로젝트를 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.", "Could not save the project. Check browser storage."), "error", 4200);
+      return;
+    }
+    if (projectNameInput) projectNameInput.value = "";
+    showToast(tr(`‘${name}’ 프로젝트를 이 기기에 저장했어요.`, `Saved “${name}” on this device.`), "success", 3600);
+    await refreshProjects();
+  };
+
+  const openProject = async (id: string): Promise<void> => {
+    if (loadingProjectId) return;
+    loadingProjectId = id;
+    await refreshProjects();
+    try {
+      const projects = await import("../storage/projects");
+      const record = await projects.loadProject(id);
+      if (!record || record.pcm.length === 0) {
+        showToast(tr("프로젝트를 불러오지 못했어요.", "Could not open the project."), "error", 4000);
+        return;
+      }
+      const { audioBufferFromPcm } = await import("../audio/buffer-utils");
+      const buffer = audioBufferFromPcm(record.pcm[0], record.sampleRate);
+      store.installMainClip({
+        buffer,
+        source: record.originalSource === "mic" ? "mic" : "file",
+        name: record.originalName,
+        warnings: [],
+      });
+      if (record.resultParams) {
+        const { applyParams } = await import("../audio/effects");
+        const rendered = await applyParams(buffer, record.resultParams, 44100, {
+          autoLevel: store.settings.autoLevel,
+          stereo: store.settings.stereo,
+        });
+        store.clip.result = rendered;
+        store.clip.resultParams = cloneParams(record.resultParams);
+        store.clip.presetId = record.presetId && isPresetId(record.presetId) ? record.presetId : null;
+        store.clip.customParams = store.clip.presetId ? null : cloneParams(record.resultParams);
+      }
+      showToast(tr(`‘${record.name}’ 프로젝트를 열었어요.`, `Opened “${record.name}”.`), "success", 3200);
+      navigate("#/result");
+    } catch {
+      showToast(tr("프로젝트를 여는 중 문제가 생겼어요.", "Something went wrong while opening the project."), "error", 4200);
+    } finally {
+      loadingProjectId = null;
+      if (!destroyed) await refreshProjects();
+    }
+  };
+
+  if (projectList) {
+    projectSaveBtn?.addEventListener("click", () => void saveCurrentProject());
+    projectList.addEventListener("click", (event) => {
+      const target = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-project-load], [data-project-delete]");
+      if (!target) return;
+      const loadId = target.dataset.projectLoad;
+      if (loadId) {
+        void openProject(loadId);
+        return;
+      }
+      const deleteId = target.dataset.projectDelete;
+      if (deleteId) {
+        void (async () => {
+          const { deleteProject } = await import("../storage/projects");
+          await deleteProject(deleteId);
+          if (!destroyed) {
+            showToast(tr("프로젝트를 삭제했어요.", "Project deleted."), "success", 2600);
+            await refreshProjects();
+          }
+        })();
+      }
+    });
+    projectClearBtn?.addEventListener("click", () => {
+      void (async () => {
+        const ok = await confirmAction({
+          title: tr("저장한 프로젝트를 모두 삭제할까요?", "Delete all saved projects?"),
+          message: tr("이 브라우저에 저장한 프로젝트와 원본 목소리가 모두 사라져요. 되돌릴 수 없어요.", "All projects and original voices saved in this browser will be deleted. This cannot be undone."),
+          confirmLabel: tr("모두 삭제", "Delete all"),
+          cancelLabel: tr("취소", "Cancel"),
+          tone: "danger",
+        });
+        if (!ok) return;
+        const { clearProjects } = await import("../storage/projects");
+        await clearProjects();
+        if (!destroyed) {
+          showToast(tr("저장한 프로젝트를 모두 삭제했어요.", "All saved projects deleted."), "success", 3000);
+          await refreshProjects();
+        }
+      })();
+    });
+    void refreshProjects();
+  }
+
   return {
     el,
     destroy() {
+      destroyed = true;
       window.removeEventListener(SETTINGS_CHANGED_EVENT, onSettings);
     },
   };

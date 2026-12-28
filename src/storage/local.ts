@@ -1,4 +1,4 @@
-import { clampParams, isValidParamsStrict } from "../domain/params";
+import { clampParams, upgradeStoredParams } from "../domain/params";
 import type { EffectParams, Language, SavedPreset, Settings, Theme } from "../domain/types";
 
 export const SETTINGS_KEY = "voice-lab:v1:settings";
@@ -15,6 +15,9 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   visualOnly: false,
   stereo: false,
   language: "ko",
+  predictionMode: false,
+  easyMode: false,
+  saveProjects: false,
 });
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -57,8 +60,24 @@ export function parseSettings(raw: string | null): Settings {
   const stereo = typeof record.stereo === "boolean" ? record.stereo : DEFAULT_SETTINGS.stereo;
   const language: Language =
     record.language === "en" || record.language === "ko" ? record.language : DEFAULT_SETTINGS.language;
+  const predictionMode =
+    typeof record.predictionMode === "boolean" ? record.predictionMode : DEFAULT_SETTINGS.predictionMode;
+  const easyMode = typeof record.easyMode === "boolean" ? record.easyMode : DEFAULT_SETTINGS.easyMode;
+  const saveProjects = typeof record.saveProjects === "boolean" ? record.saveProjects : DEFAULT_SETTINGS.saveProjects;
 
-  return { maxRecordSec, volume, reducedMotion, theme, autoLevel, visualOnly, stereo, language };
+  return {
+    maxRecordSec,
+    volume,
+    reducedMotion,
+    theme,
+    autoLevel,
+    visualOnly,
+    stereo,
+    language,
+    predictionMode,
+    easyMode,
+    saveProjects,
+  };
 }
 
 export function loadSettings(storage: StorageLike | null = defaultStorage()): Settings {
@@ -84,6 +103,9 @@ export function saveSettings(settings: Settings, storage: StorageLike | null = d
         visualOnly: Boolean(settings.visualOnly),
         stereo: Boolean(settings.stereo),
         language: settings.language === "en" ? "en" : "ko",
+        predictionMode: Boolean(settings.predictionMode),
+        easyMode: Boolean(settings.easyMode),
+        saveProjects: Boolean(settings.saveProjects),
       }),
     );
     return true;
@@ -101,8 +123,7 @@ export function parseLastCustom(raw: string | null): EffectParams | null {
   } catch {
     return null;
   }
-  if (!isValidParamsStrict(parsed)) return null;
-  return clampParams(parsed);
+  return upgradeStoredParams(parsed);
 }
 
 export function loadLastCustom(storage: StorageLike | null = defaultStorage()): EffectParams | null {
@@ -139,12 +160,13 @@ export function parseMyPresets(raw: string | null): SavedPreset[] {
     if (result.length >= MAX_MY_PRESETS) break;
     if (!item || typeof item !== "object") continue;
     const record = item as { name?: unknown; params?: unknown };
-    if (!isValidParamsStrict(record.params)) continue;
+    const params = upgradeStoredParams(record.params);
+    if (!params) continue;
     const name =
       typeof record.name === "string" && record.name.trim().length > 0
         ? record.name.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 30)
         : `내 설정 ${result.length + 1}`;
-    result.push({ name, params: clampParams(record.params) });
+    result.push({ name, params });
   }
   return result;
 }

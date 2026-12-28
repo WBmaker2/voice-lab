@@ -34,6 +34,9 @@ describe("settings storage", () => {
       visualOnly: false,
       stereo: false,
       language: "ko",
+      predictionMode: false,
+      easyMode: false,
+      saveProjects: false,
     });
     expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS);
   });
@@ -49,6 +52,9 @@ describe("settings storage", () => {
       visualOnly: true,
       stereo: true,
       language: "en" as const,
+      predictionMode: true,
+      easyMode: true,
+      saveProjects: true,
     };
     expect(saveSettings(custom, storage)).toBe(true);
     expect(Array.from(storage.map.keys())).toEqual([SETTINGS_KEY]);
@@ -85,10 +91,22 @@ describe("settings storage", () => {
       visualOnly: false,
       stereo: false,
       language: "ko",
+      predictionMode: false,
+      easyMode: false,
+      saveProjects: false,
     });
     expect(
       parseSettings(
-        JSON.stringify({ autoLevel: false, visualOnly: "yes", stereo: 1, language: "fr", theme: "light" }),
+        JSON.stringify({
+          autoLevel: false,
+          visualOnly: "yes",
+          stereo: 1,
+          language: "fr",
+          theme: "light",
+          predictionMode: "yes",
+          easyMode: 1,
+          saveProjects: null,
+        }),
       ),
     ).toEqual({
       ...DEFAULT_SETTINGS,
@@ -96,6 +114,9 @@ describe("settings storage", () => {
       theme: "light",
     });
     expect(parseSettings(JSON.stringify({ language: "en" })).language).toBe("en");
+    expect(
+      parseSettings(JSON.stringify({ predictionMode: true, easyMode: true, saveProjects: true })),
+    ).toEqual({ ...DEFAULT_SETTINGS, predictionMode: true, easyMode: true, saveProjects: true });
   });
 
   it("survives storage that throws", () => {
@@ -161,7 +182,7 @@ describe("lastCustom storage", () => {
     expect(allValues).not.toContain("original");
     expect(allValues).not.toContain("filename");
     expect(allValues).not.toContain(getPreset("robot").params.rate.toString().repeat(4));
-    expect(encodeFx(DEFAULT_EFFECT_PARAMS).startsWith("1.")).toBe(true);
+    expect(encodeFx(DEFAULT_EFFECT_PARAMS).startsWith("2.")).toBe(true);
   });
 });
 

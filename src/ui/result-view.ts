@@ -18,14 +18,22 @@ import { activeRmsDb } from "../domain/loudness";
 import { cloneParams, describeCustomParams, describeParamChips } from "../domain/params";
 import { computePeaks, peakOf } from "../domain/peaks";
 import {
+  PREDICTION_LENGTH_OPTIONS,
+  PREDICTION_PITCH_OPTIONS,
+  evaluatePrediction,
+  predictionLengthLabel,
+  predictionPitchLabel,
+} from "../domain/prediction";
+import {
   CORE_PRESETS,
+  EASY_PRESET_IDS,
   EXTRA_PRESETS,
   PRESETS,
   getPreset,
   presetExplanation,
   presetLabel,
 } from "../domain/presets";
-import type { EffectParams, Language, Preset, PresetId } from "../domain/types";
+import type { EffectParams, Language, PredictionInput, Preset, PresetId } from "../domain/types";
 import { getLanguage, tr } from "../i18n";
 import { escapeHtml, qs, qsa } from "./dom";
 import { icon } from "./icons";
@@ -200,11 +208,16 @@ export function renderResultView(): View {
   let operationToken = 0;
   let playingStatusText = "";
   let activePinId: string | null = null;
+  let pinRenameId: string | null = null;
   let vizMode: VizMode = "wave";
   let spectrumView: SpectrogramView | null = null;
   let spectrumToken = 0;
   const language = getLanguage();
   const en = language === "en";
+  const easy = store.settings.easyMode;
+  const quickPresetList = easy ? PRESETS.filter((preset) => EASY_PRESET_IDS.includes(preset.id)) : PRESETS;
+  const pickerCore = easy ? CORE_PRESETS.filter((preset) => EASY_PRESET_IDS.includes(preset.id)) : CORE_PRESETS;
+  const pickerExtra = easy ? [] : EXTRA_PRESETS;
 
   el.innerHTML = `
     <div class="page-top">
@@ -231,10 +244,12 @@ export function renderResultView(): View {
     <div class="notice-stack" id="result-warnings"></div>
     <p class="visually-hidden" id="result-announce" role="status" aria-live="polite" aria-atomic="true"></p>
 
+    <section class="prediction-result panel" id="prediction-result" hidden aria-labelledby="prediction-result-title"></section>
+
     <div class="quick-presets" id="quick-presets" aria-label="${tr("빠른 프리셋 전환", "Quick preset switch")}" hidden>
       <span class="quick-presets__label">${tr("빠른 변신", "Quick switch")}</span>
       <div class="quick-presets__scroll">
-        ${PRESETS.map(
+        ${quickPresetList.map(
           (preset) =>
             `<button type="button" class="quick-preset" data-quick-preset="${preset.id}" data-preset="${preset.id}" aria-pressed="false">${icon(preset.icon, 15)}<span>${escapeHtml(presetLabel(preset, language))}</span></button>`,
         ).join("")}
@@ -366,12 +381,16 @@ export function renderResultView(): View {
           <div class="preset-picker" id="preset-picker" aria-busy="false">
             <p class="picker-group-label">${tr("기본 변신", "Core effects")}</p>
             <div class="preset-picker__grid">
-              ${CORE_PRESETS.map((preset) => presetPickHtml(preset, false)).join("")}
+              ${pickerCore.map((preset) => presetPickHtml(preset, false)).join("")}
             </div>
-            <p class="picker-group-label">${tr("더 많은 변신", "More effects")}</p>
+            ${
+              pickerExtra.length > 0
+                ? `<p class="picker-group-label">${tr("더 많은 변신", "More effects")}</p>
             <div class="preset-picker__grid">
-              ${EXTRA_PRESETS.map((preset) => presetPickHtml(preset, false)).join("")}
-            </div>
+              ${pickerExtra.map((preset) => presetPickHtml(preset, false)).join("")}
+            </div>`
+                : ""
+            }
           </div>
           <p class="processing-line picker-processing" id="picker-processing" hidden>
             <span class="spinner" aria-hidden="true"></span> ${tr("목소리를 변신하고 있어요…", "Transforming your voice…")}
@@ -407,6 +426,8 @@ export function renderResultView(): View {
         "Results disappear on refresh. Only WAV/PNG files you download remain on the device.",
       )}</p>
     </section>
+
+    <dialog id="prediction-dialog" class="dialog prediction-dialog" aria-labelledby="prediction-title"></dialog>
   `;
 
   // File name is rendered with textContent only.
@@ -479,6 +500,8 @@ export function renderResultView(): View {
   const tuneInLabBtn = qs<HTMLButtonElement>(el, "#tune-in-lab");
   const openDuoBtn = qs<HTMLButtonElement>(el, "#open-duo");
   const announceEl = qs<HTMLElement>(el, "#result-announce");
+  const predictionResult = qs<HTMLElement>(el, "#prediction-result");
+  const predictionDialog = qs<HTMLDialogElement>(el, "#prediction-dialog");
   const pickerButtons = qsa<HTMLButtonElement>(el, ".preset-pick[data-preset]");
   const quickButtons = qsa<HTMLButtonElement>(el, ".quick-preset[data-quick-preset]");
   const wavePanel = qs<HTMLElement>(el, ".wave-panel");
@@ -617,8 +640,131 @@ export function renderResultView(): View {
     `;
   };
 
+  const renderPrediction = (): void => {
+    const record = store.prediction;
+    if (!record || !store.clip.result || !store.settings.predictionMode) {
+      predictionResult.hidden = true;
+      predictionResult.innerHTML = "";
+      return;
+    }
+    const name = en ? record.labelEn : record.label;
+    const bothCorrect = record.pitchCorrect && record.lengthCorrect;
+    const verdict = bothCorrect
+      ? tr("두 가지 모두 맞혔어요!", "Both predictions matched!")
+      : record.pitchCorrect || record.lengthCorrect
+        ? tr("하나는 맞혔어요!", "One prediction matched!")
+        : tr("예측과 달랐어요 — 괜찮아요!", "Different from your guess — that's fine!");
+    const row = (label: string, guess: string, actual: string, correct: boolean): string => `
+      <div class="prediction-row" data-correct="${correct ? "true" : "false"}">
+        <span class="prediction-row__label">${label}</span>
+        <span class="prediction-row__pair"><span>${tr("예측", "Guess")} <strong>${escapeHtml(guess)}</strong></span><span class="prediction-arrow" aria-hidden="true">→</span><span>${tr("실제", "Actual")} <strong>${escapeHtml(actual)}</strong></span></span>
+        <span class="prediction-mark">${correct ? `${icon("check", 15)} ${tr("맞음", "Matched")}` : `${icon("reset", 15)} ${tr("달랐음", "Different")}`}</span>
+      </div>`;
+    predictionResult.hidden = false;
+    predictionResult.dataset.correct = bothCorrect ? "both" : "partial";
+    predictionResult.innerHTML = `
+      <header class="panel-head panel-head--wrap">
+        <div>
+          <p class="eyebrow">PREDICT &amp; OBSERVE</p>
+          <h2 id="prediction-result-title" class="panel-title">${tr("나의 예측과 실제", "Your prediction vs actual")}</h2>
+        </div>
+        <span class="prediction-verdict">${escapeHtml(verdict)}</span>
+      </header>
+      <p class="prediction-lead">${en ? `You tried the ${escapeHtml(name)} effect.` : `‘${escapeHtml(name)}’ 효과를 적용했어요.`}</p>
+      <div class="prediction-grid">
+        ${row(tr("높이", "Pitch"), predictionPitchLabel(record.guess.pitch, language), predictionPitchLabel(record.actual.pitch, language), record.pitchCorrect)}
+        ${row(tr("길이", "Length"), predictionLengthLabel(record.guess.length, language), predictionLengthLabel(record.actual.length, language), record.lengthCorrect)}
+      </div>
+      <p class="prediction-hint">${tr(
+        "틀려도 괜찮아요. 예측과 실제가 왜 달랐는지 원리 카드와 파형에서 확인해 보세요.",
+        "It is fine to be wrong. Check the explanation and waveform to see why your guess differed.",
+      )}</p>
+    `;
+  };
+
+  const askPrediction = (preset: Preset): Promise<"cancel" | "skip" | PredictionInput> =>
+    new Promise((resolve) => {
+      let chosenPitch: string | null = null;
+      let chosenLength: string | null = null;
+      const presetName = presetLabel(preset, language);
+      predictionDialog.innerHTML = `
+        <div class="dialog__panel prediction-panel">
+          <header class="dialog__head">
+            <div>
+              <p class="eyebrow">PREDICT &amp; OBSERVE</p>
+              <h2 id="prediction-title" class="dialog__title" tabindex="-1">${tr("변신하기 전에 예측해 볼까요?", "Predict before transforming")}</h2>
+            </div>
+            <button type="button" class="icon-btn" data-pred-close aria-label="${tr("예측 닫기", "Close prediction")}">${icon("close", 20)}</button>
+          </header>
+          <p class="dialog__lead">${en ? `When you apply ${escapeHtml(presetName)}, how will the pitch and length change?` : `‘${escapeHtml(presetName)}’을 적용하면 높이와 길이는 어떻게 변할까요?`}</p>
+          <div class="prediction-group" role="group" aria-labelledby="pred-pitch-label">
+            <span class="prediction-group__label" id="pred-pitch-label">${tr("높이", "Pitch")}</span>
+            <div class="prediction-chips">
+              ${PREDICTION_PITCH_OPTIONS.map((option) => `<button type="button" class="prediction-chip" data-pred-pitch="${option}" aria-pressed="false">${escapeHtml(predictionPitchLabel(option, language))}</button>`).join("")}
+            </div>
+          </div>
+          <div class="prediction-group" role="group" aria-labelledby="pred-length-label">
+            <span class="prediction-group__label" id="pred-length-label">${tr("길이", "Length")}</span>
+            <div class="prediction-chips">
+              ${PREDICTION_LENGTH_OPTIONS.map((option) => `<button type="button" class="prediction-chip" data-pred-length="${option}" aria-pressed="false">${escapeHtml(predictionLengthLabel(option, language))}</button>`).join("")}
+            </div>
+          </div>
+          <div class="dialog__actions dialog__actions--split">
+            <button type="button" class="btn btn--ghost" data-pred-skip>${tr("예측 없이 변신하기", "Transform without guessing")}</button>
+            <button type="button" class="btn btn--primary" id="prediction-submit" disabled>${tr("이 예측으로 변신하기", "Transform with this guess")}</button>
+          </div>
+        </div>
+      `;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const submit = predictionDialog.querySelector<HTMLButtonElement>("#prediction-submit");
+      const finish = (value: "cancel" | "skip" | PredictionInput): void => {
+        controller.abort();
+        if (predictionDialog.open) predictionDialog.close();
+        resolve(value);
+      };
+      predictionDialog.querySelectorAll<HTMLButtonElement>("[data-pred-pitch]").forEach((button) => {
+        button.addEventListener("click", () => {
+          chosenPitch = button.dataset.predPitch ?? null;
+          predictionDialog.querySelectorAll<HTMLButtonElement>("[data-pred-pitch]").forEach((other) => {
+            other.setAttribute("aria-pressed", other === button ? "true" : "false");
+            other.classList.toggle("is-active", other === button);
+          });
+          if (submit) submit.disabled = !(chosenPitch && chosenLength);
+        }, { signal });
+      });
+      predictionDialog.querySelectorAll<HTMLButtonElement>("[data-pred-length]").forEach((button) => {
+        button.addEventListener("click", () => {
+          chosenLength = button.dataset.predLength ?? null;
+          predictionDialog.querySelectorAll<HTMLButtonElement>("[data-pred-length]").forEach((other) => {
+            other.setAttribute("aria-pressed", other === button ? "true" : "false");
+            other.classList.toggle("is-active", other === button);
+          });
+          if (submit) submit.disabled = !(chosenPitch && chosenLength);
+        }, { signal });
+      });
+      submit?.addEventListener("click", () => {
+        if (!chosenPitch || !chosenLength) return;
+        finish({ pitch: chosenPitch as PredictionInput["pitch"], length: chosenLength as PredictionInput["length"] });
+      }, { signal });
+      predictionDialog.querySelector("[data-pred-skip]")?.addEventListener("click", () => finish("skip"), { signal });
+      predictionDialog.querySelector("[data-pred-close]")?.addEventListener("click", () => finish("cancel"), { signal });
+      predictionDialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        finish("cancel");
+      }, { signal });
+      predictionDialog.addEventListener("click", (event) => {
+        if (event.target === predictionDialog) finish("cancel");
+      }, { signal });
+      if (!predictionDialog.open) predictionDialog.showModal();
+      window.setTimeout(() => {
+        if (predictionDialog.open) predictionDialog.querySelector<HTMLElement>("#prediction-title")?.focus();
+      }, 0);
+    });
+
   const renderPins = (): void => {
     const pins = store.pins;
+    if (pinRenameId && !pins.some((pin) => pin.id === pinRenameId)) pinRenameId = null;
     pinsCount.textContent = `${pins.length}/${MAX_PINS}`;
     const hasResult = Boolean(store.clip.result) && Boolean(store.clip.resultParams);
     pinAddBtn.disabled = !hasResult || busy || pins.length >= MAX_PINS;
@@ -629,23 +775,64 @@ export function renderResultView(): View {
       )}</p>`;
       return;
     }
+    const current = hasResult ? store.clip.result : null;
     pinsList.innerHTML = pins
       .map((pin) => {
         const rms = activeRmsDb(pin.buffer);
         const peakDb = 20 * Math.log10(Math.max(peakOf(pin.buffer), 1e-6));
+        const renaming = pinRenameId === pin.id;
+        let deltaText: string;
+        if (!current) {
+          deltaText = en ? "Transform the voice to compare deltas." : "변신하면 현재 결과와의 차이를 보여 줘요.";
+        } else {
+          const dDur = pin.buffer.duration - current.duration;
+          const dRms = rms - activeRmsDb(current);
+          const durStr =
+            Math.abs(dDur) < 0.05
+              ? en
+                ? "length same"
+                : "길이 같음"
+              : en
+                ? `length ${dDur > 0 ? "+" : ""}${dDur.toFixed(1)}s`
+                : `길이 ${dDur > 0 ? "+" : ""}${dDur.toFixed(1)}초`;
+          const rmsStr =
+            Number.isFinite(dRms) && Math.abs(dRms) >= 0.05
+              ? en
+                ? `loudness ${dRms > 0 ? "+" : ""}${dRms.toFixed(1)}dB`
+                : `음량 ${dRms > 0 ? "+" : ""}${dRms.toFixed(1)}dB`
+              : en
+                ? "loudness same"
+                : "음량 같음";
+          deltaText = `${en ? "vs current" : "현재 대비"} · ${durStr} · ${rmsStr}`;
+        }
         return `
           <article class="pin-card" data-pin-id="${escapeHtml(pin.id)}" data-accent="${escapeHtml(pin.accentCode)}">
             <header class="pin-card__head">
               <div class="pin-card__title">
                 <span class="pin-card__dot" aria-hidden="true"></span>
-                <strong>${escapeHtml(pin.label)}</strong>
+                ${
+                  renaming
+                    ? `<input type="text" class="pin-rename-input" data-pin-rename-input="${escapeHtml(pin.id)}" value="${escapeHtml(pin.label)}" maxlength="24" aria-label="${tr("핀 이름", "Pin name")}" />`
+                    : `<strong>${escapeHtml(pin.label)}</strong>`
+                }
               </div>
               <span class="pin-card__len">${formatDuration(pin.buffer.duration)}</span>
             </header>
+            ${
+              renaming
+                ? `<div class="pin-rename-actions">
+                    <button type="button" class="btn btn--primary btn--small" data-pin-rename-save="${escapeHtml(pin.id)}">${icon("check", 14)} ${tr("저장", "Save")}</button>
+                    <button type="button" class="btn btn--ghost btn--small" data-pin-rename-cancel="${escapeHtml(pin.id)}">${tr("취소", "Cancel")}</button>
+                  </div>`
+                : ""
+            }
             <div class="pin-card__spark" aria-hidden="true">${sparklineSvg(pin.buffer)}</div>
+            <p class="pin-card__delta">${escapeHtml(deltaText)}</p>
             <p class="pin-card__meta">${en ? "Active loudness" : "활성 음량"} ${dbLabel(rms)} · ${en ? "Peak" : "피크"} ${dbLabel(peakDb)}${pin.buffer.numberOfChannels === 2 ? (en ? " · Stereo" : " · 스테레오") : ""}</p>
             <div class="pin-card__actions">
               <button type="button" class="btn btn--secondary btn--small pin-play" data-pin-play="${escapeHtml(pin.id)}" aria-pressed="false">${icon("play", 15)} ${tr("듣기", "Play")}</button>
+              <button type="button" class="btn btn--ghost btn--small" data-pin-wav="${escapeHtml(pin.id)}">${icon("download", 15)} WAV</button>
+              <button type="button" class="btn btn--ghost btn--small" data-pin-rename="${escapeHtml(pin.id)}">${icon("settings", 15)} ${tr("이름", "Rename")}</button>
               <button type="button" class="btn btn--ghost btn--small" data-pin-remove="${escapeHtml(pin.id)}">${icon("trash", 15)} ${tr("빼기", "Remove")}</button>
             </div>
           </article>
@@ -767,6 +954,7 @@ export function renderResultView(): View {
     wave.setLanes(lanes, animate && hasResult);
 
     renderPrinciple(info);
+    renderPrediction();
     setPickerPressed();
     syncTrimUI();
 
@@ -825,7 +1013,7 @@ export function renderResultView(): View {
     if (!hasResult && activeKind && activeKind !== "original") player.stop();
   };
 
-  const applyPreset = async (presetId: PresetId): Promise<void> => {
+  const applyPreset = async (presetId: PresetId, guess: PredictionInput | null = null): Promise<void> => {
     if (busy || destroyed) return;
     const original = store.clip.original;
     if (!original) return;
@@ -834,6 +1022,7 @@ export function renderResultView(): View {
     const token = ++operationToken;
     busy = true;
     store.clip.processing = true;
+    store.prediction = null;
     player.stop();
     renderResultArea(false);
     try {
@@ -852,6 +1041,16 @@ export function renderResultView(): View {
       store.clip.customParams = null;
       store.clip.processing = false;
       busy = false;
+      store.prediction = guess
+        ? evaluatePrediction({
+            params,
+            originalDurationSec: original.duration,
+            resultDurationSec: rendered.duration,
+            guess,
+            label: preset.label,
+            labelEn: preset.labelEn,
+          })
+        : null;
       renderResultArea(true);
       if (vizMode === "spectrum") playStatusText.textContent = playbackDescription(player.getState());
       const presetName = presetLabel(preset, language);
@@ -869,10 +1068,21 @@ export function renderResultView(): View {
     }
   };
 
+  const handlePresetRequest = async (presetId: PresetId): Promise<void> => {
+    if (busy || destroyed) return;
+    let guess: PredictionInput | null = null;
+    if (store.settings.predictionMode) {
+      const outcome = await askPrediction(getPreset(presetId));
+      if (outcome === "cancel" || destroyed) return;
+      if (outcome !== "skip") guess = outcome;
+    }
+    await applyPreset(presetId, guess);
+  };
+
   for (const button of [...pickerButtons, ...quickButtons]) {
     button.addEventListener("click", () => {
       const id = button.dataset.preset as PresetId | undefined;
-      if (id) void applyPreset(id);
+      if (id) void handlePresetRequest(id);
     });
   }
 
@@ -917,6 +1127,7 @@ export function renderResultView(): View {
     clip.resultParams = null;
     clip.presetId = null;
     clip.customParams = null;
+    store.prediction = null;
     store.clearPins();
     renderResultArea(false);
     announceEl.textContent = isFull
@@ -941,6 +1152,7 @@ export function renderResultView(): View {
     clip.presetId = null;
     clip.customParams = null;
     operationToken += 1;
+    store.prediction = null;
     store.clearPins();
     renderResultArea(false);
     announceEl.textContent = tr("트림을 되돌렸어요. 원본 전체 길이로 돌아왔어요.", "Trim undone. The full original clip is back.");
@@ -992,14 +1204,68 @@ export function renderResultView(): View {
       }
       return;
     }
+    const wavBtn = target.closest<HTMLButtonElement>("[data-pin-wav]");
+    if (wavBtn) {
+      const pin = store.pins.find((item) => item.id === wavBtn.dataset.pinWav);
+      if (!pin) return;
+      const stereo = pin.buffer.numberOfChannels === 2;
+      const filename = buildWavFilename(`pin-${pin.accentCode}${stereo ? "-stereo" : ""}`);
+      downloadWav(pin.buffer, filename);
+      showToast(en ? `Pinned WAV created: ${filename}` : `핀 WAV 파일을 만들었어요: ${filename}`, "success", 4800);
+      return;
+    }
+    const renameBtn = target.closest<HTMLButtonElement>("[data-pin-rename]");
+    if (renameBtn) {
+      pinRenameId = renameBtn.dataset.pinRename ?? null;
+      renderPins();
+      const input = pinsList.querySelector<HTMLInputElement>("[data-pin-rename-input]");
+      input?.focus();
+      input?.select();
+      return;
+    }
+    const saveRenameBtn = target.closest<HTMLButtonElement>("[data-pin-rename-save]");
+    if (saveRenameBtn) {
+      const id = saveRenameBtn.dataset.pinRenameSave as string;
+      const input = pinsList.querySelector<HTMLInputElement>(`[data-pin-rename-input="${CSS.escape(id)}"]`);
+      const next = input?.value.trim();
+      const pin = store.pins.find((item) => item.id === id);
+      if (pin && next) store.renamePin(id, next);
+      pinRenameId = null;
+      renderPins();
+      announceEl.textContent = tr("핀 이름을 바꿨어요.", "Pin renamed.");
+      return;
+    }
+    const cancelRenameBtn = target.closest<HTMLButtonElement>("[data-pin-rename-cancel]");
+    if (cancelRenameBtn) {
+      pinRenameId = null;
+      renderPins();
+      return;
+    }
     const removeBtn = target.closest<HTMLButtonElement>("[data-pin-remove]");
     if (removeBtn) {
       const id = removeBtn.dataset.pinRemove as string;
       if (activePinId === id) player.stop();
       store.removePin(id);
       if (activePinId === id) activePinId = null;
+      if (pinRenameId === id) pinRenameId = null;
       renderPins();
       announceEl.textContent = tr("비교 핀에서 뺐어요.", "Removed from compare pins.");
+    }
+  });
+  pinsList.addEventListener("keydown", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target || !target.matches("[data-pin-rename-input]")) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const id = target.getAttribute("data-pin-rename-input") as string;
+      const next = (target as HTMLInputElement).value.trim();
+      if (id && next) store.renamePin(id, next);
+      pinRenameId = null;
+      renderPins();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      pinRenameId = null;
+      renderPins();
     }
   });
 
@@ -1132,6 +1398,7 @@ export function renderResultView(): View {
   const onSettingsChanged = (): void => {
     wave.redraw();
     spectrumView?.redraw();
+    renderPrediction();
     if (vizMode === "spectrum" && !spectrumWrap.hidden) void refreshSpectrum();
   };
   window.addEventListener(SETTINGS_CHANGED_EVENT, onSettingsChanged);

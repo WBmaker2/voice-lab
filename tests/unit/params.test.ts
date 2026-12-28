@@ -12,6 +12,7 @@ import {
   isValidParamsStrict,
   paramsEqual,
   toneToFilters,
+  upgradeStoredParams,
 } from "../../src/domain/params";
 import { CORE_PRESETS, EXTRA_PRESETS } from "../../src/domain/presets";
 import type { EffectParams } from "../../src/domain/types";
@@ -44,6 +45,8 @@ describe("clampParams", () => {
       chorusCents: -5,
       bandpassLowHz: 1,
       bandpassHighHz: 100,
+      bodyShift: -5,
+      pitchShift: -50,
     });
     expect(low).toEqual({
       rate: 0.6,
@@ -62,6 +65,8 @@ describe("clampParams", () => {
       chorusCents: 0,
       bandpassLowHz: 80,
       bandpassHighHz: 500,
+      bodyShift: -1,
+      pitchShift: -5,
     });
 
     const high = clampParams({
@@ -81,6 +86,8 @@ describe("clampParams", () => {
       chorusCents: 999,
       bandpassLowHz: 9000,
       bandpassHighHz: 99999,
+      bodyShift: 9,
+      pitchShift: 99,
     });
     expect(high).toEqual({
       rate: 1.8,
@@ -99,6 +106,8 @@ describe("clampParams", () => {
       chorusCents: 40,
       bandpassLowHz: 1200,
       bandpassHighHz: 12000,
+      bodyShift: 1,
+      pitchShift: 5,
     });
   });
 
@@ -139,7 +148,7 @@ describe("shared effect code", () => {
   it("round-trips every preset and survives hash prefixes", () => {
     for (const preset of [...CORE_PRESETS, ...EXTRA_PRESETS]) {
       const code = encodeFx(preset.params);
-      expect(code.startsWith("1.")).toBe(true);
+      expect(code.startsWith("2.")).toBe(true);
       expect(decodeFx(code)).toEqual(preset.params);
       expect(decodeFx(`#fx=${code}`)).toEqual(preset.params);
       expect(decodeFx(`fx=${code}`)).toEqual(preset.params);
@@ -165,6 +174,8 @@ describe("shared effect code", () => {
       chorusCents: 12,
       bandpassLowHz: 0,
       bandpassHighHz: 0,
+      bodyShift: -0.35,
+      pitchShift: 2.5,
     });
     expect(decodeFx(encodeFx(custom))).toEqual(custom);
   });
@@ -177,7 +188,7 @@ describe("shared effect code", () => {
       copy[index] = value;
       return copy.join(".");
     };
-    expect(decodeFx(`2.${parts.slice(1).join(".")}`)).toBeNull();
+    expect(decodeFx(`3.${parts.slice(1).join(".")}`)).toBeNull();
     expect(decodeFx(parts.slice(0, -1).join("."))).toBeNull();
     expect(decodeFx(`${code}.0`)).toBeNull();
     expect(decodeFx("")).toBeNull();
@@ -191,6 +202,10 @@ describe("shared effect code", () => {
     expect(decodeFx(withToken(10, "101"))).toBeNull(); // volume 1.01 > 1
     expect(decodeFx(withToken(9, "4"))).toBeNull(); // drive 0.4 between 0 and 1
     expect(decodeFx(withToken(3, "29"))).toBeNull(); // robotHz below 30
+    expect(decodeFx(withToken(17, "-150"))).toBeNull(); // bodyShift below -1
+    expect(decodeFx(withToken(18, "60"))).toBeNull(); // pitchShift above +5
+    expect(decodeFx(withToken(17, "-35"))).toEqual({ ...DEFAULT_EFFECT_PARAMS, bodyShift: -0.35 });
+    expect(decodeFx(withToken(18, "-50"))).toEqual({ ...DEFAULT_EFFECT_PARAMS, pitchShift: -5 });
     expect(decodeFx("not-a-code")).toBeNull();
     expect(decodeFx("1.170.0.45.0.200.0.180.0.0.100.0.150.0.16.0.0")).toEqual({
       ...DEFAULT_EFFECT_PARAMS,
@@ -202,7 +217,7 @@ describe("shared effect code", () => {
 
   it("builds share URLs without audio data", () => {
     const url = buildShareUrl(CORE_PRESETS[0].params, { origin: "https://example.test", pathname: "/voice-lab/" });
-    expect(url.startsWith("https://example.test/voice-lab/#fx=1.")).toBe(true);
+    expect(url.startsWith("https://example.test/voice-lab/#fx=2.")).toBe(true);
     expect(url).not.toContain("audio");
     expect(decodeFx(new URL(url).hash)).toEqual(CORE_PRESETS[0].params);
   });
@@ -214,7 +229,38 @@ describe("shared effect code", () => {
     void _volume;
     expect(isValidParamsStrict(missing)).toBe(false);
     expect(isValidParamsStrict(null)).toBe(false);
-    expect(EFFECT_PARAM_KEYS).toHaveLength(16);
+    expect(EFFECT_PARAM_KEYS).toHaveLength(18);
+  });
+
+  it("still decodes version-1 links and fills the new body/pitch fields with defaults", () => {
+    const legacy = "1.170.0.45.0.200.0.180.0.0.100.0.150.0.16.0.0";
+    const decoded = decodeFx(legacy);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.rate).toBe(1.7);
+    expect(decoded!.highpassHz).toBe(180);
+    expect(decoded!.bodyShift).toBe(0);
+    expect(decoded!.pitchShift).toBe(0);
+    // A v1 link with the wrong number of fields is still rejected.
+    expect(decodeFx("1.170.0.45")).toBeNull();
+    // v2 field count must be exact too.
+    const v2 = encodeFx(DEFAULT_EFFECT_PARAMS);
+    expect(decodeFx(`${v2}.1`)).toBeNull();
+    expect(decodeFx(v2.split(".").slice(0, -1).join("."))).toBeNull();
+  });
+
+  it("upgrades stored params that predate bodyShift/pitchShift", () => {
+    const { bodyShift: _b, pitchShift: _p, ...legacy } = DEFAULT_EFFECT_PARAMS;
+    void _b;
+    void _p;
+    expect(upgradeStoredParams(legacy)).toEqual(DEFAULT_EFFECT_PARAMS);
+    expect(upgradeStoredParams({ ...legacy, rate: 2.5 })).toBeNull();
+    expect(upgradeStoredParams({ ...DEFAULT_EFFECT_PARAMS, pitchShift: 9 })).toBeNull();
+    expect(upgradeStoredParams(null)).toBeNull();
+    expect(upgradeStoredParams({ ...legacy, bodyShift: -0.5, pitchShift: 3 })).toEqual({
+      ...DEFAULT_EFFECT_PARAMS,
+      bodyShift: -0.5,
+      pitchShift: 3,
+    });
   });
 });
 
@@ -242,6 +288,14 @@ describe("tone mapping and descriptions", () => {
     expect(lines.join(" ")).not.toContain("NaN");
     expect(describeParamChips(CORE_PRESETS[2].params)).toContain("밴드패스 500~2,800Hz");
     expect(describeParamChips(CORE_PRESETS[3].params).some((chip) => chip.includes("280ms"))).toBe(true);
+    const tuned = { ...DEFAULT_EFFECT_PARAMS, bodyShift: -0.5, pitchShift: 2 };
+    const chipsKo = describeParamChips(tuned);
+    expect(chipsKo.join(" | ")).toContain("바디 크게 50%");
+    expect(chipsKo.join(" | ")).toContain("피치 +2.0반음");
+    expect(describeParamChips(tuned, "en").join(" | ")).toContain("Body larger 50%");
+    expect(describeParamChips(tuned, "en").join(" | ")).toContain("Pitch +2.0 st");
+    expect(describeCustomParams(tuned).join(" ")).toContain("몸통 울림");
+    expect(describeCustomParams(tuned, "en").join(" ")).toContain("Body resonance");
   });
 
   it("renders English chips and custom explanation lines when language is en", () => {

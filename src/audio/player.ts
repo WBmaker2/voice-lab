@@ -1,9 +1,9 @@
 export const PLAYBACK_GAIN = 0.8;
 export const SEQUENCE_GAP_SEC = 1.5;
 
-export type PlayKind = "original" | "result" | "sequence" | "duo" | "pin";
+export type PlayKind = "original" | "result" | "sequence" | "duo" | "pin" | "story";
 
-export type PlaybackPhase = "idle" | "original" | "gap" | "result" | "duo" | "pin";
+export type PlaybackPhase = "idle" | "original" | "gap" | "result" | "duo" | "pin" | "story";
 
 export type PlaybackState = {
   kind: PlayKind | null;
@@ -154,6 +154,13 @@ export class Player {
     if (!this.playbackEnabled) return;
     this.start("duo", [
       { buffer, phase: "duo", label: "대화 장면", startOffsetSec: 0, segmentDurationSec: buffer.duration },
+    ]);
+  }
+
+  playStory(buffer: AudioBuffer): void {
+    if (!this.playbackEnabled) return;
+    this.start("story", [
+      { buffer, phase: "story", label: "스토리 보드", startOffsetSec: 0, segmentDurationSec: buffer.duration },
     ]);
   }
 

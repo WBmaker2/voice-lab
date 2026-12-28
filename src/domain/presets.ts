@@ -300,6 +300,9 @@ export const EXTRA_PRESETS: Preset[] = [
 
 export const PRESETS: Preset[] = [...CORE_PRESETS, ...EXTRA_PRESETS];
 
+/** Four core cards shown in Easy mode (first-time / lower-grade learners). */
+export const EASY_PRESET_IDS: readonly PresetId[] = ["chipmunk", "giant", "robot", "cave"];
+
 export const PRESET_MAP: Record<PresetId, Preset> = PRESETS.reduce((map, preset) => {
   map[preset.id] = preset;
   return map;

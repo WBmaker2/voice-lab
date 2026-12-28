@@ -1,8 +1,11 @@
+import { monoPcmFromBuffer, estimatePitchTrack, type PitchTrack } from "../domain/pitch";
 import {
   compareBandEnergies,
   computeSpectrogramAsync,
   describeSpectrumComparison,
+  samplesAsBuffer,
   type SpectrogramData,
+  type SpectrogramOptions,
 } from "../domain/spectrogram";
 import type { EffectParams, Language } from "../domain/types";
 
@@ -16,9 +19,123 @@ export type SpectrogramRenderInput = {
 type StoredData = {
   original: SpectrogramData;
   result: SpectrogramData | null;
+  pitchOriginal: PitchTrack | null;
+  pitchResult: PitchTrack | null;
   summary: string;
   language: Language;
 };
+
+type WorkerResponse =
+  | { id: number; ok: true; kind: "spectrogram"; data: SpectrogramData }
+  | {
+      id: number;
+      ok: true;
+      kind: "pitch";
+      times: Float32Array;
+      hz: Float32Array;
+      medianHz: number;
+      meanHz: number;
+      voicedRatio: number;
+    }
+  | { id: number; ok: false; error: string };
+
+type PendingRequest = {
+  resolve: (value: WorkerResponse) => void;
+  reject: (error: Error) => void;
+};
+
+let analysisWorker: Worker | null | undefined;
+let analysisRequestId = 0;
+const pendingAnalysis = new Map<number, PendingRequest>();
+
+function getAnalysisWorker(): Worker | null {
+  if (analysisWorker !== undefined) return analysisWorker;
+  try {
+    if (typeof Worker === "undefined") {
+      analysisWorker = null;
+      return null;
+    }
+    const worker = new Worker(new URL("../workers/analysis-worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+      const response = event.data;
+      const pending = pendingAnalysis.get(response.id);
+      if (!pending) return;
+      pendingAnalysis.delete(response.id);
+      if (response.ok) pending.resolve(response);
+      else pending.reject(new Error(response.error));
+    };
+    worker.onerror = () => {
+      for (const pending of pendingAnalysis.values()) pending.reject(new Error("analysis worker failed"));
+      pendingAnalysis.clear();
+      analysisWorker = null;
+      try {
+        worker.terminate();
+      } catch {
+        // ignore
+      }
+    };
+    analysisWorker = worker;
+  } catch {
+    analysisWorker = null;
+  }
+  return analysisWorker;
+}
+
+function callWorker(request: Record<string, unknown>, transfer: Transferable[]): Promise<WorkerResponse> | null {
+  const worker = getAnalysisWorker();
+  if (!worker) return null;
+  const id = ++analysisRequestId;
+  return new Promise<WorkerResponse>((resolve, reject) => {
+    pendingAnalysis.set(id, { resolve, reject });
+    try {
+      worker.postMessage({ ...request, id }, transfer);
+    } catch (error) {
+      pendingAnalysis.delete(id);
+      reject(error instanceof Error ? error : new Error("postMessage failed"));
+    }
+  });
+}
+
+async function analyzeSpectrogram(
+  samples: Float32Array,
+  sampleRate: number,
+  options: SpectrogramOptions,
+): Promise<SpectrogramData> {
+  const copy = samples.slice();
+  const pending = callWorker({ kind: "spectrogram", samples: copy, sampleRate, options }, [copy.buffer]);
+  if (pending) {
+    try {
+      const response = await pending;
+      if (response.ok && response.kind === "spectrogram") return response.data;
+    } catch {
+      // fall through to main-thread analysis
+    }
+  }
+  return computeSpectrogramAsync(samplesAsBuffer(samples, sampleRate), options, { batchSize: 12 });
+}
+
+async function analyzePitch(samples: Float32Array, sampleRate: number, frames = 48): Promise<PitchTrack> {
+  const copy = samples.slice();
+  const pending = callWorker({ kind: "pitch", samples: copy, sampleRate, frames }, [copy.buffer]);
+  if (pending) {
+    try {
+      const response = await pending;
+      if (response.ok && response.kind === "pitch") {
+        return {
+          times: response.times,
+          hz: response.hz,
+          medianHz: response.medianHz,
+          meanHz: response.meanHz,
+          voicedRatio: response.voicedRatio,
+          sampleRate,
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return estimatePitchTrack(samples, sampleRate, { frames });
+}
 
 type RGB = [number, number, number];
 
@@ -80,13 +197,32 @@ export class SpectrogramView {
     const token = ++this.token;
     const width = this.canvas.getBoundingClientRect().width || 600;
     const columns = Math.max(80, Math.min(180, Math.round(width / 4)));
-    const original = await computeSpectrogramAsync(input.original, { columns, fftSize: 1024, maxFreq: 8000 });
+    const options = { columns, fftSize: 1024, maxFreq: 8000 };
+    const originalSamples = monoPcmFromBuffer(input.original);
+    const originalRate = input.original.sampleRate || 44100;
+    const [original, pitchOriginal] = await Promise.all([
+      analyzeSpectrogram(originalSamples, originalRate, options),
+      analyzePitch(originalSamples, originalRate),
+    ]);
+    if (token !== this.token) return "";
     let result: SpectrogramData | null = null;
+    let pitchResult: PitchTrack | null = null;
     let summary: string;
     if (input.result && input.params) {
-      result = await computeSpectrogramAsync(input.result, { columns, fftSize: 1024, maxFreq: 8000 });
+      const resultSamples = monoPcmFromBuffer(input.result);
+      const resultRate = input.result.sampleRate || 44100;
+      const [resultData, resultPitch] = await Promise.all([
+        analyzeSpectrogram(resultSamples, resultRate, options),
+        analyzePitch(resultSamples, resultRate),
+      ]);
+      if (token !== this.token) return "";
+      result = resultData;
+      pitchResult = resultPitch;
       const bands = compareBandEnergies(original, result);
-      summary = describeSpectrumComparison(input.params, bands, input.language);
+      summary = describeSpectrumComparison(input.params, bands, input.language, {
+        originalHz: pitchOriginal.medianHz,
+        resultHz: pitchResult.medianHz,
+      });
     } else {
       summary =
         input.language === "en"
@@ -94,7 +230,7 @@ export class SpectrogramView {
           : "아직 변신 결과가 없어요. 프리셋을 고르면 원본과 변신의 주파수 지도를 나란히 비교해요.";
     }
     if (token !== this.token) return "";
-    this.data = { original, result, summary, language: input.language };
+    this.data = { original, result, pitchOriginal, pitchResult, summary, language: input.language };
     this.resizeAndDraw();
     return summary;
   }
@@ -156,7 +292,7 @@ export class SpectrogramView {
     const language: Language = data?.language ?? "ko";
     const compact = width < 460;
     const padLeft = compact ? 38 : 48;
-    const padRight = compact ? 10 : 16;
+    const padRight = compact ? 30 : 36;
     const padTop = compact ? 8 : 12;
     const padBottom = 8;
     const gap = compact ? 14 : 18;
@@ -273,6 +409,42 @@ export class SpectrogramView {
         }
       }
 
+      // F0 pitch track overlay (log scale on the right axis: 70Hz..1000Hz)
+      const pitch = index === 0 ? data?.pitchOriginal ?? null : data?.pitchResult ?? null;
+      const totalDur = lane.data ? Math.max(0.01, lane.data.durationSec) : 1;
+      if (pitch && pitch.hz.length > 0) {
+        const f0Min = 70;
+        const f0Max = 1000;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(padLeft, imgTop, plotW, imgH);
+        ctx.clip();
+        ctx.strokeStyle = lane.color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.lineJoin = "round";
+        let drawing = false;
+        ctx.beginPath();
+        for (let i = 0; i < pitch.hz.length; i += 1) {
+          const value = pitch.hz[i];
+          if (value <= 0) {
+            drawing = false;
+            continue;
+          }
+          const x = padLeft + Math.min(1, Math.max(0, pitch.times[i] / totalDur)) * plotW;
+          const logPos = Math.log(Math.min(f0Max, Math.max(f0Min, value)) / f0Min) / Math.log(f0Max / f0Min);
+          const y = imgBottom - logPos * imgH;
+          if (!drawing) {
+            ctx.moveTo(x, y);
+            drawing = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Frequency axis labels on the left
       ctx.save();
       ctx.fillStyle = muted;
@@ -286,6 +458,21 @@ export class SpectrogramView {
         ctx.fillText(freq === 0 ? "0" : `${freq / 1000}k`, padLeft - 5, Math.min(imgBottom - 1, Math.max(imgTop + 1, y)));
       }
       ctx.restore();
+
+      // Secondary right axis for pitch (log scale)
+      if (pitch) {
+        ctx.save();
+        ctx.fillStyle = lane.color;
+        ctx.font = `500 ${compact ? 8 : 8.5}px "Space Mono", ui-monospace, monospace`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        for (const freq of [100, 300, 1000]) {
+          const logPos = Math.log(freq / 70) / Math.log(1000 / 70);
+          const y = Math.min(imgBottom - 1, Math.max(imgTop + 1, imgBottom - logPos * imgH));
+          ctx.fillText(freq === 1000 ? "1k" : String(freq), padLeft + plotW + 5, y);
+        }
+        ctx.restore();
+      }
 
       // Time labels under the lane
       ctx.save();

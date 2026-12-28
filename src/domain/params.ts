@@ -17,7 +17,15 @@ export const EFFECT_PARAM_KEYS: readonly ParamKey[] = [
   "chorusCents",
   "bandpassLowHz",
   "bandpassHighHz",
+  "bodyShift",
+  "pitchShift",
 ] as const;
+
+/** Fields added after share-code v1; older stored data and links omit them. */
+export const V2_PARAM_KEYS: readonly ParamKey[] = ["bodyShift", "pitchShift"] as const;
+export const LEGACY_PARAM_KEYS: readonly ParamKey[] = EFFECT_PARAM_KEYS.filter(
+  (key) => !V2_PARAM_KEYS.includes(key),
+) as readonly ParamKey[];
 
 export const DEFAULT_EFFECT_PARAMS: EffectParams = Object.freeze({
   rate: 1,
@@ -36,6 +44,8 @@ export const DEFAULT_EFFECT_PARAMS: EffectParams = Object.freeze({
   chorusCents: 16,
   bandpassLowHz: 0,
   bandpassHighHz: 0,
+  bodyShift: 0,
+  pitchShift: 0,
 });
 
 type Range = { min: number; max: number; off?: boolean };
@@ -58,6 +68,8 @@ export const PARAM_RANGES: Record<ParamKey, Range> = {
   chorusCents: { min: 0, max: 40 },
   bandpassLowHz: { min: 80, max: 1200, off: true },
   bandpassHighHz: { min: 500, max: 12000, off: true },
+  bodyShift: { min: -1, max: 1 },
+  pitchShift: { min: -5, max: 5 },
 };
 
 function clampNumber(value: number, fallback: number, range: Range): number {
@@ -104,6 +116,30 @@ export function isValidParamsStrict(value: unknown): value is EffectParams {
   return true;
 }
 
+/**
+ * Upgrade params saved by an older app version: the v1 keys must all be
+ * valid, while v2-only keys may be missing (defaults are filled in).
+ */
+export function upgradeStoredParams(value: unknown): EffectParams | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  for (const key of EFFECT_PARAM_KEYS) {
+    const raw = record[key];
+    if (raw === undefined) {
+      if (V2_PARAM_KEYS.includes(key)) continue;
+      return null;
+    }
+    if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
+    const range = PARAM_RANGES[key];
+    if (range.off) {
+      if (raw !== 0 && (raw < range.min || raw > range.max)) return null;
+    } else if (raw < range.min || raw > range.max) {
+      return null;
+    }
+  }
+  return clampParams(record as Partial<EffectParams>);
+}
+
 export function cloneParams(params: EffectParams): EffectParams {
   return { ...params };
 }
@@ -134,11 +170,14 @@ export const SHARE_SCALES: Record<ParamKey, number> = {
   chorusCents: 1,
   bandpassLowHz: 1,
   bandpassHighHz: 1,
+  bodyShift: 100,
+  pitchShift: 10,
 };
 
-const FX_VERSION = "1";
+const FX_VERSION = "2";
+const FX_VERSION_LEGACY = "1";
 
-/** Encode only effect parameters as dot-separated scaled integers. */
+/** Encode only effect parameters as dot-separated scaled integers (v2, 18 fields). */
 export function encodeFx(params: Partial<EffectParams>): string {
   const safe = clampParams(params);
   const numbers = EFFECT_PARAM_KEYS.map((key) => String(Math.round(safe[key] * SHARE_SCALES[key])));
@@ -146,8 +185,9 @@ export function encodeFx(params: Partial<EffectParams>): string {
 }
 
 /**
- * Decode `#fx=...` or `fx=...` or the raw code. Rejects wrong version, wrong
- * field count, non-integer tokens, and any value outside the documented range.
+ * Decode `#fx=...` or `fx=...` or the raw code. Version 2 carries all 18 fields;
+ * version 1 links (16 fields) still decode with body/pitch defaults. Negative
+ * values (bodyShift/pitchShift) use a leading "-" before the scaled magnitude.
  */
 export function decodeFx(hash: string): EffectParams | null {
   if (typeof hash !== "string") return null;
@@ -157,16 +197,18 @@ export function decodeFx(hash: string): EffectParams | null {
   if (raw.startsWith("#")) raw = raw.slice(1);
 
   const parts = raw.split(".");
-  if (parts[0] !== FX_VERSION) return null;
-  if (parts.length !== EFFECT_PARAM_KEYS.length + 1) return null;
+  const version = parts[0];
+  if (version !== FX_VERSION && version !== FX_VERSION_LEGACY) return null;
+  const keys = version === FX_VERSION_LEGACY ? LEGACY_PARAM_KEYS : EFFECT_PARAM_KEYS;
+  if (parts.length !== keys.length + 1) return null;
 
-  const out = {} as EffectParams;
-  for (let i = 0; i < EFFECT_PARAM_KEYS.length; i += 1) {
+  const out: Partial<EffectParams> = {};
+  for (let i = 0; i < keys.length; i += 1) {
     const token = parts[i + 1];
-    if (token === "" || !/^\d+$/.test(token)) return null;
+    if (token === "" || !/^-?\d+$/.test(token)) return null;
     const scaled = Number(token);
     if (!Number.isSafeInteger(scaled)) return null;
-    const key = EFFECT_PARAM_KEYS[i];
+    const key = keys[i];
     const num = scaled / SHARE_SCALES[key];
     const range = PARAM_RANGES[key];
     if (range.off) {
@@ -176,7 +218,7 @@ export function decodeFx(hash: string): EffectParams | null {
     }
     out[key] = num;
   }
-  return out;
+  return clampParams(out);
 }
 
 /** Build the shareable URL for a set of parameters. */
@@ -248,6 +290,12 @@ export function describeParamChips(params: EffectParams, language: Language = "k
     if (p.chorusMix > 0 && p.chorusCents > 0) {
       chipsEn.push(`Chorus ${formatPercent(p.chorusMix)} · ±${formatCompactNumber(p.chorusCents)} cents`);
     }
+    if (Math.abs(p.bodyShift) >= 0.04) {
+      chipsEn.push(p.bodyShift < 0 ? `Body larger ${formatPercent(Math.abs(p.bodyShift))}` : `Body smaller ${formatPercent(p.bodyShift)}`);
+    }
+    if (Math.abs(p.pitchShift) >= 0.05) {
+      chipsEn.push(`Pitch ${p.pitchShift > 0 ? "+" : ""}${p.pitchShift.toFixed(1)} st`);
+    }
     if (p.volume < 0.995) chipsEn.push(`Volume ${formatPercent(p.volume)}`);
     return chipsEn;
   }
@@ -265,6 +313,12 @@ export function describeParamChips(params: EffectParams, language: Language = "k
   if (p.reverbMix > 0) chips.push(`리버브 ${formatPercent(p.reverbMix)} · ${formatCompactNumber(p.reverbSec)}초`);
   if (p.chorusMix > 0 && p.chorusCents > 0) {
     chips.push(`합창 ${formatPercent(p.chorusMix)} · ±${formatCompactNumber(p.chorusCents)}센트`);
+  }
+  if (Math.abs(p.bodyShift) >= 0.04) {
+    chips.push(p.bodyShift < 0 ? `바디 크게 ${formatPercent(Math.abs(p.bodyShift))}` : `바디 작게 ${formatPercent(p.bodyShift)}`);
+  }
+  if (Math.abs(p.pitchShift) >= 0.05) {
+    chips.push(`피치 ${p.pitchShift > 0 ? "+" : ""}${p.pitchShift.toFixed(1)}반음`);
   }
   if (p.volume < 0.995) chips.push(`음량 ${formatPercent(p.volume)}`);
   return chips;
@@ -287,6 +341,16 @@ export function describeCustomParams(params: EffectParams, language: Language = 
     if (p.chorusMix > 0 && p.chorusCents > 0) motionPartsEn.push(`Chorus voices at ±${formatCompactNumber(p.chorusCents)} cents are added at ${formatPercent(p.chorusMix)}.`);
     const motionLineEn = motionPartsEn.length > 0 ? motionPartsEn.join(" ") : "No amplitude wobble, echo, reverb or chorus is added.";
     const tonePartsEn: string[] = [];
+    if (Math.abs(p.bodyShift) >= 0.04) {
+      tonePartsEn.push(
+        p.bodyShift < 0
+          ? `Body resonance is enlarged, adding warmth and weight (${formatPercent(Math.abs(p.bodyShift))}).`
+          : `Body resonance is narrowed, making the voice smaller and lighter (${formatPercent(p.bodyShift)}).`,
+      );
+    }
+    if (Math.abs(p.pitchShift) >= 0.05) {
+      tonePartsEn.push(`Pitch is shifted by ${p.pitchShift > 0 ? "+" : ""}${p.pitchShift.toFixed(1)} semitones without changing the length.`);
+    }
     if (p.bandpassLowHz > 0 && p.bandpassHighHz > p.bandpassLowHz) {
       tonePartsEn.push(`A ${formatInt(p.bandpassLowHz)}–${formatInt(p.bandpassHighHz)}Hz band-pass keeps only the middle band.`);
     }
@@ -323,6 +387,16 @@ export function describeCustomParams(params: EffectParams, language: Language = 
   const motionLine = motionParts.length > 0 ? motionParts.join(" ") : "진폭 변조나 에코, 리버브, 합창은 넣지 않았어요.";
 
   const toneParts: string[] = [];
+  if (Math.abs(p.bodyShift) >= 0.04) {
+    toneParts.push(
+      p.bodyShift < 0
+        ? `몸통 울림(바디)을 키워 목소리에 묵직함과 따뜻함을 더했어요(${formatPercent(Math.abs(p.bodyShift))}).`
+        : `몸통 울림(바디)을 줄여 목소리를 가늘고 작게 만들었어요(${formatPercent(p.bodyShift)}).`,
+    );
+  }
+  if (Math.abs(p.pitchShift) >= 0.05) {
+    toneParts.push(`길이는 그대로 두고 음높이만 ${p.pitchShift > 0 ? "+" : ""}${p.pitchShift.toFixed(1)}반음 옮겼어요.`);
+  }
   if (p.bandpassLowHz > 0 && p.bandpassHighHz > p.bandpassLowHz) {
     toneParts.push(`${formatInt(p.bandpassLowHz)}~${formatInt(p.bandpassHighHz)}Hz 밴드패스로 중간 대역을 남겼어요.`);
   }

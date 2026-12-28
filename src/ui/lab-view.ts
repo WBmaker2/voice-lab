@@ -1,4 +1,5 @@
 import { requestMainFileImport, startNewRecordingFlow } from "../app/actions";
+import { downloadBlob } from "../audio/download";
 import { SETTINGS_CHANGED_EVENT } from "../app/events";
 import { navigate } from "../app/router";
 import { store } from "../app/store";
@@ -12,7 +13,10 @@ import {
   describeParamChips,
   filtersToTone,
   toneToFilters,
+  upgradeStoredParams,
 } from "../domain/params";
+import { RECIPES, recipeDescription, recipeName } from "../domain/recipes";
+import { formatFileStamp } from "../domain/format";
 import {
   CORE_PRESETS,
   EXTRA_PRESETS,
@@ -44,7 +48,7 @@ function percent(value: number): number {
 
 function extendedChips(params: EffectParams): string[] {
   return describeParamChips(params, getLanguage()).filter((chip) =>
-    /밴드패스|Band-pass|리버브|Reverb|합창|Chorus|왜곡|Drive/.test(chip),
+    /밴드패스|Band-pass|리버브|Reverb|합창|Chorus|왜곡|Drive|바디|Body|피치|Pitch/.test(chip),
   );
 }
 
@@ -65,6 +69,8 @@ function advancedActiveCount(p: EffectParams): number {
   if (p.drive > 0) count += 1;
   if (p.reverbMix > 0) count += 1;
   if (p.chorusMix > 0) count += 1;
+  if (Math.abs(p.bodyShift) >= 0.04) count += 1;
+  if (Math.abs(p.pitchShift) >= 0.05) count += 1;
   return count;
 }
 
@@ -79,6 +85,7 @@ export function renderLabView(): View {
   let operationToken = 0;
 
   const en = getLanguage() === "en";
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const presetOptions = (presets: typeof CORE_PRESETS): string =>
     presets
       .map(
@@ -249,6 +256,16 @@ export function renderLabView(): View {
                 <div class="lab-slider__subhead"><label for="adv-chorus-cents">${tr("합창 디튠", "Chorus detune")}</label><output for="adv-chorus-cents" id="out-adv-chorus-cents" class="lab-slider__value lab-slider__value--small">16센트</output></div>
                 <input type="range" id="adv-chorus-cents" class="range-input" min="0" max="40" step="1" value="16" />
               </div>
+              <div class="adv-item">
+                <div class="lab-slider__subhead"><label for="adv-body">${tr("몸통 크기(바디)", "Body size (formant EQ)")}</label><output for="adv-body" id="out-adv-body" class="lab-slider__value lab-slider__value--small">${tr("가운데", "Neutral")}</output></div>
+                <input type="range" id="adv-body" class="range-input" min="-100" max="100" step="5" value="0" />
+                <div class="lab-slider__scale" aria-hidden="true"><span>${tr("크게·따뜻하게", "Bigger · warmer")}</span><span>${tr("작게·가늘게", "Smaller · thinner")}</span></div>
+              </div>
+              <div class="adv-item">
+                <div class="lab-slider__subhead"><label for="adv-pitch">${tr("피치 변조(베타, 반음)", "Pitch shift (beta, semitones)")}</label><output for="adv-pitch" id="out-adv-pitch" class="lab-slider__value lab-slider__value--small">0.0</output></div>
+                <input type="range" id="adv-pitch" class="range-input" min="-50" max="50" step="1" value="0" />
+                <div class="lab-slider__scale" aria-hidden="true"><span>−5</span><span>+5</span></div>
+              </div>
             </div>
             <button type="button" class="btn btn--ghost btn--small" id="adv-clear">${icon("reset", 16)} ${tr("확장 효과 비우기", "Clear advanced effects")}</button>
           </div>
@@ -292,7 +309,7 @@ export function renderLabView(): View {
           <label class="visually-hidden" for="lab-share-url">${tr("공유 링크", "Share link")}</label>
           <input type="text" id="lab-share-url" class="share-url" readonly spellcheck="false" />
           <div class="share-actions">
-            <button type="button" class="btn btn--secondary btn--small" id="lab-copy">${icon("copy", 16)} ${tr("링크 복사", "Copy link")}</button>
+            <button type="button" class="btn btn--secondary btn--small" id="lab-copy">${icon(canShare ? "link" : "copy", 16)} ${canShare ? tr("링크 공유", "Share link") : tr("링크 복사", "Copy link")}</button>
             <span class="field-hint">${tr("링크를 연 사람은 자기 목소리로 같은 설정을 적용해 볼 수 있어요.", "Anyone who opens the link can apply the same recipe to their own voice.")}</span>
           </div>
         </section>
@@ -311,9 +328,43 @@ export function renderLabView(): View {
             <button type="button" class="btn btn--secondary btn--small" id="lab-my-save">${icon("pin", 16)} ${tr("저장", "Save")}</button>
           </div>
           <div id="lab-my-list" class="my-preset-list"></div>
+          <div class="my-preset-transfer">
+            <button type="button" class="btn btn--ghost btn--small" id="lab-my-export">${icon("download", 15)} ${tr("JSON 내보내기", "Export JSON")}</button>
+            <button type="button" class="btn btn--ghost btn--small" id="lab-my-import-btn">${icon("upload", 15)} ${tr("JSON 가져오기", "Import JSON")}</button>
+            <input type="file" id="lab-my-import" class="visually-hidden" accept="application/json,.json" tabindex="-1" aria-hidden="true" />
+          </div>
+          <p class="field-hint">${tr("내보낸 파일에는 효과 숫자만 담겨요. 다른 기기에서 가져와도 오디오는 함께 가지 않아요.", "Exported files contain effect numbers only. Audio is never included when you import them on another device.")}</p>
         </section>
       </aside>
     </div>
+
+    <section class="panel lab-recipes" id="lab-recipes" aria-labelledby="lab-recipes-title">
+      <header class="panel-head panel-head--wrap">
+        <div>
+          <p class="eyebrow">RECIPE LIBRARY</p>
+          <h2 id="lab-recipes-title" class="panel-title">${icon("book", 18)} ${tr("실험 레시피 카드", "Experiment recipe cards")}</h2>
+        </div>
+        <p class="picker-note">${tr("고급 효과까지 미리 맞춰 둔 여덟 가지 레시피예요. 실험실에서 열어 더 조절하거나 내 설정에 복사해 보세요.", "Eight ready-made recipes using advanced effects. Open one in the Lab to tweak it, or copy it to My recipes.")}</p>
+      </header>
+      <div class="recipe-grid">
+        ${RECIPES.map((recipe) => {
+          const chips = describeParamChips(recipe.params, getLanguage()).slice(0, 3);
+          return `
+          <article class="recipe-card" data-accent="${recipe.accentCode}">
+            <header class="recipe-card__head">
+              <span class="recipe-card__icon">${icon(recipe.icon, 18)}</span>
+              <strong>${escapeHtml(recipeName(recipe, getLanguage()))}</strong>
+            </header>
+            <p class="recipe-card__desc">${escapeHtml(recipeDescription(recipe, getLanguage()))}</p>
+            <ul class="chip-list recipe-card__chips">${chips.map((chip) => `<li>${escapeHtml(chip)}</li>`).join("")}</ul>
+            <div class="recipe-card__actions">
+              <button type="button" class="btn btn--secondary btn--small" data-recipe-open="${recipe.id}">${icon("flask", 15)} ${tr("실험실에서 열기", "Open in Lab")}</button>
+              <button type="button" class="btn btn--ghost btn--small" data-recipe-copy="${recipe.id}">${icon("pin", 15)} ${tr("내 설정에 복사", "Copy to My recipes")}</button>
+            </div>
+          </article>`;
+        }).join("")}
+      </div>
+    </section>
 
     <p class="visually-hidden" id="lab-live" role="status" aria-live="polite" aria-atomic="true"></p>
   `;
@@ -360,6 +411,8 @@ export function renderLabView(): View {
     reverbSec: { input: qs<HTMLInputElement>(el, "#adv-reverb-sec"), out: qs<HTMLOutputElement>(el, "#out-adv-reverb-sec") },
     chorusMix: { input: qs<HTMLInputElement>(el, "#adv-chorus-mix"), out: qs<HTMLOutputElement>(el, "#out-adv-chorus-mix") },
     chorusCents: { input: qs<HTMLInputElement>(el, "#adv-chorus-cents"), out: qs<HTMLOutputElement>(el, "#out-adv-chorus-cents") },
+    body: { input: qs<HTMLInputElement>(el, "#adv-body"), out: qs<HTMLOutputElement>(el, "#out-adv-body") },
+    pitch: { input: qs<HTMLInputElement>(el, "#adv-pitch"), out: qs<HTMLOutputElement>(el, "#out-adv-pitch") },
   };
   const myNameInput = qs<HTMLInputElement>(el, "#lab-my-name");
   const mySaveBtn = qs<HTMLButtonElement>(el, "#lab-my-save");
@@ -463,6 +516,23 @@ export function renderLabView(): View {
     adv.chorusMix.out.textContent = `${percent(draft.chorusMix)}%`;
     adv.chorusCents.input.value = String(Math.round(draft.chorusCents));
     adv.chorusCents.out.textContent = en ? `${Math.round(draft.chorusCents)} cents` : `${Math.round(draft.chorusCents)}센트`;
+    adv.body.input.value = String(Math.round(draft.bodyShift * 100));
+    const bodyPercent = Math.abs(Math.round(draft.bodyShift * 100));
+    adv.body.out.textContent =
+      bodyPercent < 4
+        ? tr("가운데", "Neutral")
+        : draft.bodyShift < 0
+          ? en ? `Bigger ${bodyPercent}%` : `크게 ${bodyPercent}%`
+          : en ? `Smaller ${bodyPercent}%` : `작게 ${bodyPercent}%`;
+    adv.body.input.setAttribute("aria-valuetext", adv.body.out.textContent);
+    adv.pitch.input.value = String(Math.round(draft.pitchShift * 10));
+    adv.pitch.out.textContent = `${draft.pitchShift > 0 ? "+" : ""}${draft.pitchShift.toFixed(1)}`;
+    adv.pitch.input.setAttribute(
+      "aria-valuetext",
+      en
+        ? `${draft.pitchShift > 0 ? "plus " : ""}${Math.abs(draft.pitchShift).toFixed(1)} semitones`
+        : `${draft.pitchShift > 0 ? "플러스 " : ""}${Math.abs(draft.pitchShift).toFixed(1)}반음`,
+    );
     const activeAdv = advancedActiveCount(draft);
     advCount.textContent = en ? `${activeAdv} active` : `${activeAdv}개 사용 중`;
     advCount.classList.toggle("is-active", activeAdv > 0);
@@ -637,6 +707,8 @@ export function renderLabView(): View {
       reverbSec: Number(adv.reverbSec.input.value) / 10,
       chorusMix: Number(adv.chorusMix.input.value) / 100,
       chorusCents: Number(adv.chorusCents.input.value),
+      bodyShift: Number(adv.body.input.value) / 100,
+      pitchShift: Number(adv.pitch.input.value) / 10,
     });
     tone = filtersToTone(draft);
     syncControls();
@@ -657,6 +729,8 @@ export function renderLabView(): View {
       reverbSec: 1.5,
       chorusMix: 0,
       chorusCents: 16,
+      bodyShift: 0,
+      pitchShift: 0,
     });
     tone = filtersToTone(draft);
     syncControls();
@@ -669,6 +743,123 @@ export function renderLabView(): View {
       event.preventDefault();
       saveMyPreset();
     }
+  });
+
+  const importInput = qs<HTMLInputElement>(el, "#lab-my-import");
+  const exportBtn = qs<HTMLButtonElement>(el, "#lab-my-export");
+  const importBtn = qs<HTMLButtonElement>(el, "#lab-my-import-btn");
+  exportBtn.addEventListener("click", () => {
+    if (myPresets.length === 0) {
+      showToast(tr("내보낼 내 설정이 없어요. 먼저 설정을 저장해 주세요.", "No saved recipes to export yet. Save a recipe first."), "info", 3200);
+      return;
+    }
+    const payload = { app: "voice-lab", version: 1, presets: myPresets };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const filename = `voice-lab_recipes_${formatFileStamp()}.json`;
+    downloadBlob(blob, filename);
+    showToast(en ? `Exported recipes: ${filename}` : `내 설정을 내보냈어요: ${filename}`, "success", 4200);
+  });
+  importBtn.addEventListener("click", () => {
+    importInput.value = "";
+    importInput.click();
+  });
+  importInput.addEventListener("change", () => {
+    void (async () => {
+      const file = importInput.files && importInput.files[0];
+      importInput.value = "";
+      if (!file) return;
+      try {
+        const parsed: unknown = JSON.parse(await file.text());
+        const candidates: unknown[] = Array.isArray(parsed)
+          ? parsed
+          : parsed && typeof parsed === "object" && Array.isArray((parsed as { presets?: unknown }).presets)
+            ? ((parsed as { presets: unknown[] }).presets)
+            : [];
+        const valid: SavedPreset[] = [];
+        for (const item of candidates.slice(0, 20)) {
+          if (!item || typeof item !== "object") continue;
+          const record = item as { name?: unknown; params?: unknown };
+          const params = upgradeStoredParams(record.params);
+          if (!params) continue;
+          const rawName = typeof record.name === "string" ? record.name.trim().slice(0, 30) : "";
+          valid.push({ name: rawName || `가져온 설정 ${valid.length + 1}`, params });
+        }
+        if (valid.length === 0) throw new Error("no valid recipes");
+        const merged = [...myPresets];
+        let skipped = 0;
+        for (const entry of valid) {
+          const existing = merged.findIndex((item) => item.name === entry.name);
+          if (existing >= 0) merged[existing] = entry;
+          else if (merged.length < MAX_MY_PRESETS) merged.push(entry);
+          else skipped += 1;
+        }
+        if (!saveMyPresets(merged)) throw new Error("storage failed");
+        myPresets = merged;
+        renderMyPresets();
+        announce(en ? `Imported ${valid.length - skipped} recipes.` : `내 설정 ${valid.length - skipped}개를 가져왔어요.`);
+        showToast(
+          en
+            ? `Imported ${valid.length - skipped} recipes${skipped > 0 ? ` (${skipped} skipped: limit ${MAX_MY_PRESETS})` : ""}.`
+            : `내 설정 ${valid.length - skipped}개를 가져왔어요${skipped > 0 ? ` (최대 ${MAX_MY_PRESETS}개라 ${skipped}개는 건너뜀)` : ""}.`,
+          "success",
+          4200,
+        );
+      } catch {
+        showToast(tr("JSON 파일을 읽지 못했어요. Voice Lab에서 내보낸 파일인지 확인해 주세요.", "Could not read the JSON file. Check that it was exported from Voice Lab."), "error", 4600);
+      }
+    })();
+  });
+
+  el.querySelectorAll<HTMLButtonElement>("[data-recipe-open]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (busy) return;
+      const recipe = RECIPES.find((item) => item.id === button.dataset.recipeOpen);
+      if (!recipe) return;
+      draft = normalizeForLab(cloneParams(recipe.params));
+      tone = filtersToTone(draft);
+      presetSelect.value = "";
+      syncControls();
+      persistDraft();
+      const name = recipeName(recipe, getLanguage());
+      store.labBanner = {
+        tone: "info",
+        message: en
+          ? `Opened the “${name}” recipe in the console. Adjust it or apply it to your voice.`
+          : `‘${name}’ 레시피를 콘솔에 열었어요. 슬라이더를 더 조절하거나 목소리에 적용해 보세요.`,
+      };
+      renderBanner();
+      announce(en ? `Opened the ${name} recipe.` : `‘${name}’ 레시피를 열었어요.`);
+    });
+  });
+  el.querySelectorAll<HTMLButtonElement>("[data-recipe-copy]").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (busy) return;
+      const recipe = RECIPES.find((item) => item.id === button.dataset.recipeCopy);
+      if (!recipe) return;
+      const name = recipeName(recipe, getLanguage());
+      const entry: SavedPreset = { name: name.slice(0, 30), params: normalizeForLab(cloneParams(recipe.params)) };
+      const next = [...myPresets];
+      const duplicate = next.findIndex((preset) => preset.name === entry.name);
+      if (duplicate >= 0) next[duplicate] = entry;
+      else if (next.length >= MAX_MY_PRESETS) {
+        showToast(
+          en
+            ? `You can save up to ${MAX_MY_PRESETS} recipes. Delete one and try again.`
+            : `내 설정은 최대 ${MAX_MY_PRESETS}개까지 저장할 수 있어요. 하나를 삭제하고 다시 저장해 주세요.`,
+          "info",
+          4200,
+        );
+        return;
+      } else next.push(entry);
+      if (!saveMyPresets(next)) {
+        showToast(tr("브라우저 저장소를 쓸 수 없어 저장하지 못했어요.", "Browser storage is unavailable, so the recipe could not be saved."), "error", 4200);
+        return;
+      }
+      myPresets = next;
+      renderMyPresets();
+      announce(en ? `Copied “${name}” to My recipes.` : `‘${name}’ 레시피를 내 설정에 복사했어요.`);
+      showToast(en ? `Copied “${name}” to My recipes.` : `‘${name}’ 레시피를 내 설정에 복사했어요.`, "success", 3400);
+    });
   });
 
   presetSelect.addEventListener("change", () => {
@@ -724,6 +915,7 @@ export function renderLabView(): View {
       store.clip.presetId = null;
       store.clip.customParams = cloneParams(params);
       store.clip.processing = false;
+      store.prediction = null;
       store.labBanner = null;
       store.updateLabDraft(draft);
       navigate("#/result");
@@ -743,6 +935,15 @@ export function renderLabView(): View {
 
   copyBtn.addEventListener("click", () => {
     void (async () => {
+      if (canShare) {
+        try {
+          await navigator.share({ title: "Voice Lab recipe", url: shareUrlInput.value });
+          showToast(tr("공유 창을 열었어요. 효과 설정만 담겨 있고 목소리는 들어 있지 않아요.", "Share sheet opened. The link contains effect settings only, never your voice."), "success", 4200);
+          return;
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError") return;
+        }
+      }
       const ok = await copyText(shareUrlInput.value);
       if (ok) {
         showToast(tr("공유 링크를 복사했어요. 효과 설정만 담겨 있고 목소리는 들어 있지 않아요.", "Share link copied. It contains only effect settings and no voice."), "success", 4800);

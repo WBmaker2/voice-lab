@@ -2,9 +2,11 @@ import type { EffectParams } from "./types";
 import { clampParams } from "./params";
 
 export type FilterStage = {
-  type: "highpass" | "lowpass";
+  type: "highpass" | "lowpass" | "lowshelf" | "highshelf" | "peaking";
   frequency: number;
   q: number;
+  /** Gain in dB for shelf/peaking stages. */
+  gain?: number;
 };
 
 export type EffectPlan = {
@@ -42,6 +44,10 @@ export type EffectPlan = {
   chorusCents: number;
   extraVoiceGain: number;
   finalVolume: number;
+  useBody: boolean;
+  bodyShift: number;
+  usePitchShift: boolean;
+  pitchShift: number;
 };
 
 export const CHORUS_EXTRA_GAIN = 0.55;
@@ -96,6 +102,15 @@ export function makeEffectPlan(
   if (p.lowpassHz > 0) {
     filterStages.push({ type: "lowpass", frequency: Math.min(20000, p.lowpassHz), q });
   }
+  // Body/formant resonance: negative values enlarge the body (warmer, heavier),
+  // positive values shrink it (thinner, lighter). Three gentle biquads keep the
+  // speech intelligible while changing the perceived size of the speaker.
+  const useBody = Math.abs(p.bodyShift) >= 0.02;
+  if (useBody) {
+    filterStages.push({ type: "lowshelf", frequency: 280, q, gain: -p.bodyShift * 6 });
+    filterStages.push({ type: "peaking", frequency: 900, q: 0.9, gain: p.bodyShift * 2.5 });
+    filterStages.push({ type: "highshelf", frequency: 2600, q, gain: p.bodyShift * 5 });
+  }
 
   const useRobot = p.robotMix > 0;
   const robotHz = p.robotHz;
@@ -139,6 +154,10 @@ export function makeEffectPlan(
     chorusCents: p.chorusCents,
     extraVoiceGain: useChorus ? CHORUS_EXTRA_GAIN * p.chorusMix : 0,
     finalVolume: p.volume,
+    useBody,
+    bodyShift: p.bodyShift,
+    usePitchShift: Math.abs(p.pitchShift) >= 0.05,
+    pitchShift: p.pitchShift,
   };
 }
 

@@ -11,7 +11,8 @@ export type RouteName =
   | "class"
   | "classroom"
   | "missions"
-  | "duo";
+  | "duo"
+  | "story";
 
 export type ParsedLocation = {
   route: RouteName;
@@ -31,6 +32,7 @@ const ROUTES: readonly RouteName[] = [
   "classroom",
   "missions",
   "duo",
+  "story",
 ];
 
 export const ROUTE_TITLES: Record<RouteName, string> = {
@@ -44,6 +46,7 @@ export const ROUTE_TITLES: Record<RouteName, string> = {
   classroom: "수업 모드 · 목소리 변신 연구소",
   missions: "탐구 미션 · 목소리 변신 연구소",
   duo: "대화 장면 · 목소리 변신 연구소",
+  story: "스토리 보드 · 목소리 변신 연구소",
 };
 
 const ROUTE_TITLES_EN: Record<RouteName, string> = {
@@ -57,6 +60,7 @@ const ROUTE_TITLES_EN: Record<RouteName, string> = {
   classroom: "Class mode · Voice Lab",
   missions: "Inquiry missions · Voice Lab",
   duo: "Dialogue scene · Voice Lab",
+  story: "Story board · Voice Lab",
 };
 
 /** Localized document title for the active route. */

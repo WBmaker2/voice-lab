@@ -137,6 +137,36 @@ function settingsMarkup(): string {
                 )}</small>
               </span>
             </label>
+            <label class="check-row" for="settings-prediction-mode">
+              <input type="checkbox" id="settings-prediction-mode" />
+              <span>
+                <strong>${tr("예측 모드 (관찰 전에 맞혀 보기)", "Prediction mode (guess before observing)")}</strong>
+                <small>${tr(
+                  "프리셋을 적용하기 전에 높이와 길이가 어떻게 변할지 먼저 예측해요. 결과 화면과 탐구 노트에서 예측과 실제를 비교해요.",
+                  "Before applying a preset, guess how pitch and length will change. Compare your guess with the result on screen and in mission notes.",
+                )}</small>
+              </span>
+            </label>
+            <label class="check-row" for="settings-easy-mode">
+              <input type="checkbox" id="settings-easy-mode" />
+              <span>
+                <strong>${tr("쉬운 모드 (처음 쓰는 친구용)", "Easy mode (for first-time users)")}</strong>
+                <small>${tr(
+                  "프리셋 4종과 큰 버튼, 짧은 설명만 보여 줘요. 언제든 끌 수 있어요.",
+                  "Shows only four presets, bigger buttons and shorter descriptions. Turn it off anytime.",
+                )}</small>
+              </span>
+            </label>
+            <label class="check-row" for="settings-save-projects">
+              <input type="checkbox" id="settings-save-projects" />
+              <span>
+                <strong>${tr("이 기기에 프로젝트 저장 (선택)", "Save projects on this device (optional)")}</strong>
+                <small>${tr(
+                  "켜면 홈에 프로젝트 보관함이 나타나요. 원본 목소리와 효과 설정을 이 브라우저에만 저장하고, 언제든 모두 지울 수 있어요. 기본은 꺼짐이며 오디오는 서버로 보내지 않아요.",
+                  "When on, a project locker appears on the home screen. It stores the original voice and effect settings in this browser only, and you can delete everything anytime. Off by default; audio is never uploaded.",
+                )}</small>
+              </span>
+            </label>
             <label class="check-row" for="settings-reduced-motion">
               <input type="checkbox" id="settings-reduced-motion" />
               <span>
@@ -198,6 +228,9 @@ function buildSettingsDialog(): void {
   const autoLevel = form.querySelector<HTMLInputElement>("#settings-auto-level");
   const visualOnly = form.querySelector<HTMLInputElement>("#settings-visual-only");
   const stereo = form.querySelector<HTMLInputElement>("#settings-stereo");
+  const predictionMode = form.querySelector<HTMLInputElement>("#settings-prediction-mode");
+  const easyMode = form.querySelector<HTMLInputElement>("#settings-easy-mode");
+  const saveProjectsInput = form.querySelector<HTMLInputElement>("#settings-save-projects");
   const resetBtn = form.querySelector<HTMLButtonElement>("#settings-reset");
 
   const sync = (settings: Settings): void => {
@@ -210,6 +243,9 @@ function buildSettingsDialog(): void {
     if (autoLevel) autoLevel.checked = settings.autoLevel;
     if (visualOnly) visualOnly.checked = settings.visualOnly;
     if (stereo) stereo.checked = settings.stereo;
+    if (predictionMode) predictionMode.checked = settings.predictionMode;
+    if (easyMode) easyMode.checked = settings.easyMode;
+    if (saveProjectsInput) saveProjectsInput.checked = settings.saveProjects;
   };
 
   const update = (patch: Partial<Settings>): void => {
@@ -236,6 +272,9 @@ function buildSettingsDialog(): void {
     if (target.id === "settings-auto-level") update({ autoLevel: target.checked });
     if (target.id === "settings-visual-only") update({ visualOnly: target.checked });
     if (target.id === "settings-stereo") update({ stereo: target.checked });
+    if (target.id === "settings-prediction-mode") update({ predictionMode: target.checked });
+    if (target.id === "settings-easy-mode") update({ easyMode: target.checked });
+    if (target.id === "settings-save-projects") update({ saveProjects: target.checked });
   });
   volume?.addEventListener("input", () => {
     if (volumeOutput) volumeOutput.textContent = `${volume.value}%`;
@@ -245,6 +284,7 @@ function buildSettingsDialog(): void {
     if (!storeRef) return;
     const previousLanguage = storeRef.settings.language;
     storeRef.resetStored();
+    void import("../storage/projects").then((module) => module.clearProjects()).catch(() => undefined);
     sync(storeRef.settings);
     emitSettingsChanged(storeRef.settings);
     showToast(
@@ -442,4 +482,122 @@ export function initDialogs(store: AppStore): void {
   const dialog = document.getElementById("settings-dialog");
   if (dialog) (dialog as HTMLElement).dataset.lang = store.settings.language;
   buildUpdatesDialog();
+}
+
+/* ------------------------------------------------------------------ */
+/* Long file segment picker                                            */
+/* ------------------------------------------------------------------ */
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Ask which part of a 5–15 minute file to use. Returns the start time in
+ * seconds, or null when cancelled. Only the chosen window is prepared.
+ */
+export function pickLongFileRange(durationSec: number, maxSec: number): Promise<number | null> {
+  const total = Math.max(1, Number.isFinite(durationSec) ? durationSec : 1);
+  const windowSec = Math.max(0.2, Math.min(total, Number.isFinite(maxSec) ? maxSec : 10));
+  const maxStart = Math.max(0, Math.floor((total - windowSec) * 10) / 10);
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "long-file-dialog";
+  dialog.className = "dialog long-file-dialog";
+  dialog.setAttribute("aria-labelledby", "long-file-title");
+  const panel = document.createElement("div");
+  panel.className = "dialog__panel confirm-panel";
+  const iconWrap = document.createElement("div");
+  iconWrap.className = "confirm-icon confirm-icon--primary";
+  iconWrap.innerHTML = icon("clock", 24);
+  const title = document.createElement("h2");
+  title.className = "dialog__title";
+  title.id = "long-file-title";
+  title.textContent = tr("긴 파일이에요. 사용할 구간을 골라요", "Long file: choose the part to use");
+  const message = document.createElement("p");
+  message.className = "confirm-message";
+  const rangeLabel = document.createElement("label");
+  rangeLabel.className = "long-file-range";
+  rangeLabel.setAttribute("for", "long-file-start");
+  const rangeLabelText = document.createElement("span");
+  rangeLabelText.textContent = tr("시작 위치", "Start position");
+  const rangeOutput = document.createElement("output");
+  rangeOutput.className = "long-file-output";
+  rangeOutput.id = "long-file-output";
+  rangeOutput.setAttribute("for", "long-file-start");
+  const range = document.createElement("input");
+  range.type = "range";
+  range.id = "long-file-start";
+  range.className = "range-input";
+  range.min = "0";
+  range.max = String(Math.max(0.1, maxStart));
+  range.step = "0.5";
+  range.value = "0";
+  const hint = document.createElement("p");
+  hint.className = "field-hint";
+  hint.textContent = tr(
+    "5분이 넘는 파일은 16kHz로 가볍게 읽은 뒤 선택한 구간만 최대 길이에 맞춰 사용해요. 소리는 이 기기 안에서만 처리돼요.",
+    "Files over 5 minutes are decoded lightly at 16kHz, then only the chosen window (up to the recording limit) is used. Everything stays on this device.",
+  );
+  const actions = document.createElement("div");
+  actions.className = "dialog__actions";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "btn btn--ghost";
+  cancelBtn.textContent = tr("취소", "Cancel");
+  const confirmBtn = document.createElement("button");
+  confirmBtn.type = "button";
+  confirmBtn.className = "btn btn--primary";
+  confirmBtn.id = "long-file-confirm";
+  confirmBtn.textContent = tr("이 구간 불러오기", "Load this part");
+
+  const formatTime = (sec: number): string => {
+    const safe = Math.max(0, Math.floor(sec));
+    return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+  };
+  message.textContent = tr(
+    `전체 길이 ${formatTime(total)} · 이 기기에서는 최대 ${windowSec.toFixed(0)}초 구간을 사용해요.`,
+    `Total length ${formatTime(total)} · up to ${windowSec.toFixed(0)} seconds of this window will be used.`,
+  );
+  const sync = (): void => {
+    const start = clampNumber(Number(range.value), 0, maxStart);
+    rangeOutput.textContent = `${formatTime(start)} – ${formatTime(start + windowSec)}`;
+  };
+  range.addEventListener("input", sync);
+  sync();
+  rangeLabel.append(rangeLabelText, rangeOutput);
+  actions.append(cancelBtn, confirmBtn);
+  panel.append(iconWrap, title, message, rangeLabel, range, hint, actions);
+  dialog.append(panel);
+  document.body.append(dialog);
+
+  return new Promise<number | null>((resolve) => {
+    let settled = false;
+    const finish = (value: number | null): void => {
+      if (settled) return;
+      settled = true;
+      cancelBtn.removeEventListener("click", onCancel);
+      confirmBtn.removeEventListener("click", onConfirm);
+      dialog.removeEventListener("cancel", onCancelEvent);
+      dialog.removeEventListener("click", onBackdrop);
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+    const onCancel = (): void => finish(null);
+    const onConfirm = (): void => finish(clampNumber(Number(range.value), 0, maxStart));
+    const onCancelEvent = (event: Event): void => {
+      event.preventDefault();
+      finish(null);
+    };
+    const onBackdrop = (event: MouseEvent): void => {
+      if (event.target === dialog) finish(null);
+    };
+    cancelBtn.addEventListener("click", onCancel);
+    confirmBtn.addEventListener("click", onConfirm);
+    dialog.addEventListener("cancel", onCancelEvent);
+    dialog.addEventListener("click", onBackdrop);
+    dialog.showModal();
+    range.focus();
+  });
 }

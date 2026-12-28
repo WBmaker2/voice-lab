@@ -55,6 +55,7 @@ export function initShell(): void {
       </div>
       <nav class="footer-links" aria-label="${tr("더 알아보기", "Explore more")}">
         <a href="#/duo">${icon("chat", 15)} ${tr("대화 장면", "Dialogue")}</a>
+        <a href="#/story">${icon("book", 15)} ${tr("스토리 보드", "Story board")}</a>
         <a href="#/missions">${icon("pin", 15)} ${tr("탐구 미션", "Missions")}</a>
         <a href="#/quiz">${icon("lightbulb", 15)} ${tr("원리 퀴즈", "Quiz")}</a>
         <a href="#/class">${icon("book", 15)} ${tr("수업 카드", "Lesson card")}</a>

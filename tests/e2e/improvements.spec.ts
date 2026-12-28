@@ -237,12 +237,22 @@ test("lab advanced effects, named recipes, visual-only mode and stereo WAV", asy
 test("long file guard, inquiry mission note PNG, classroom timer and English switch", async ({ page }) => {
   test.setTimeout(70_000);
 
-  // 310 seconds at 8kHz fits the 20MB limit but exceeds the 5-minute guard.
+  // 310 seconds at 8kHz fits the 20MB limit. Files over 5 minutes now open a range picker.
   const longPath = writeWav("over-five-minutes.wav", 310, { sampleRate: 8000 });
   expect(fs.statSync(longPath).size).toBeLessThan(20 * 1024 * 1024);
   await page.goto(BASE_URL + "/#/home");
   await page.setInputFiles("#global-file-input", [longPath]);
-  await expect(page.locator(".toast--error")).toContainText("5분이 넘는 파일", { timeout: 12_000 });
+  await expect(page.locator("#long-file-dialog")).toBeVisible({ timeout: 12_000 });
+  await page.locator("#long-file-start").fill("60");
+  await expect(page.locator("#long-file-output")).toContainText("1:00");
+  await page.locator("#long-file-confirm").click();
+  await expect(page).toHaveURL(/#\/result$/, { timeout: 15_000 });
+  await expect(page.locator("#result-warnings")).toContainText("긴 파일");
+  await expect(page.locator("#result-warnings")).toContainText("1:00~1:10");
+  await expect(page.locator("#meta-original-duration")).toContainText("원본 10.0초");
+  // Switching to a new file loads the result workspace; reset for the next scenario.
+  await page.goto(BASE_URL + "/#/home");
+  await page.reload();
   await expect(page.locator("#home-record-btn")).toBeVisible();
 
   // Missions: four cards, starting recipe arrives in the Lab, notes survive navigation.

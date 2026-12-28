@@ -13,18 +13,22 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "icons": "node scripts/generate-icons.mjs",
-    "check:bundle": "node scripts/check-bundle-budget.mjs"
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
+    "changelog:draft": "node scripts/draft-updatelog.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@lhci/cli": "^0.18.0",
     "@playwright/test": "^1.57.0",
     "@types/node": "^24.10.0",
+    "jsqr": "^1.4.0",
     "sharp": "^0.34.5",
     "typescript": "^5.9.3",
     "vite": "^7.2.4",
     "vitest": "^4.0.14"
   },
   "dependencies": {
-    "@fontsource/space-mono": "^5.2.9"
+    "@fontsource/space-mono": "^5.2.9",
+    "qrcode-generator": "^2.0.4"
   }
 }

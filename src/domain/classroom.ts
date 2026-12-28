@@ -96,6 +96,127 @@ export const CLASSROOM_STEPS: ClassroomStep[] = [
   },
 ];
 
+export type ClassroomMode = "standard" | "rotation";
+
+export const ROTATION_STEPS: ClassroomStep[] = [
+  {
+    id: "rotation-intro",
+    startMin: 0,
+    endMin: 4,
+    title: "모둠 순환 시작 · 역할 나누기",
+    titleEn: "Rotation start · share the roles",
+    summary:
+      "네 명이 한 모둠이 되어 역할 카드(조작·기록·발표·시간)를 하나씩 맡아요. 8분마다 다음 스테이션으로 옮겨요.",
+    summaryEn:
+      "Form groups of four and take one role card each (operator, recorder, presenter, timekeeper). Move to the next station every 8 minutes.",
+    question: "우리 모둠의 역할은 각각 무엇이고, 8분 동안 무엇을 기록할까요?",
+    questionEn: "What is each person's role, and what will we record in eight minutes?",
+  },
+  {
+    id: "station-rate",
+    startMin: 4,
+    endMin: 12,
+    title: "스테이션 1 · 속도와 높이",
+    titleEn: "Station 1 · Speed and pitch",
+    summary:
+      "다람쥐(×1.70)와 거인(×0.65)을 바꿔 보며 파형의 길이와 높이가 함께 변하는지 확인해요. 예측 카드에 먼저 적어요.",
+    summaryEn:
+      "Switch between Chipmunk (×1.70) and Giant (×0.65) and check whether waveform length and height change together. Write a prediction first.",
+    question: "속도를 바꾸면 높이와 길이는 각각 어떻게 달라지나요?",
+    questionEn: "When speed changes, how do pitch and length each change?",
+  },
+  {
+    id: "station-filter",
+    startMin: 12,
+    endMin: 20,
+    title: "스테이션 2 · 필터(톤)",
+    titleEn: "Station 2 · Filters (tone)",
+    summary:
+      "톤 슬라이더를 왼쪽(로우패스)과 오른쪽(하이패스)으로 움직이고, 고급 효과에서 하이패스·로우패스 값을 직접 바꿔요. 주파수 지도로 남는 소리를 확인해요.",
+    summaryEn:
+      "Move the tone slider left (low-pass) and right (high-pass), or set high-pass/low-pass directly in Advanced effects. Check what remains on the frequency map.",
+    question: "필터가 줄인 소리는 어느 주파수 대역이고, 왜 사람 목소리는 여전히 들릴까요?",
+    questionEn: "Which frequency band did the filter reduce, and why can we still hear the voice?",
+  },
+  {
+    id: "station-robot",
+    startMin: 20,
+    endMin: 28,
+    title: "스테이션 3 · 로봇 변조",
+    titleEn: "Station 3 · Robot wobble",
+    summary:
+      "로봇 변조 양을 0%·50%·100%로 바꾸고, 고급 효과에서 로봇 주파수(Hz)를 바꿔 파형 높낮이의 떨림을 관찰해요.",
+    summaryEn:
+      "Try robot depth at 0%, 50% and 100%, then change the robot frequency (Hz) in Advanced effects and watch the amplitude wobble.",
+    question: "로봇 주파수를 두 배로 바꾸면 1초에 떨리는 횟수는 어떻게 달라지나요?",
+    questionEn: "If you double the robot frequency, how does the number of wobbles per second change?",
+  },
+  {
+    id: "station-echo",
+    startMin: 28,
+    endMin: 36,
+    title: "스테이션 4 · 에코",
+    titleEn: "Station 4 · Echo",
+    summary:
+      "에코 시간을 50ms와 600ms로 바꾸고 에코 양을 0%·40%로 조절해요. 파형 오른쪽 끝의 꼬리 길이를 비교해요.",
+    summaryEn:
+      "Set echo time to 50ms and 600ms, then echo mix to 0% and 40%. Compare the length of the tail on the right of the waveform.",
+    question: "에코 시간과 에코 양은 파형의 오른쪽 끝 길이에 각각 어떤 영향을 주나요?",
+    questionEn: "How do echo time and echo mix each affect the length of the waveform tail?",
+  },
+  {
+    id: "rotation-wrap",
+    startMin: 36,
+    endMin: 40,
+    title: "정리 · 한 문장으로 나누기",
+    titleEn: "Wrap-up · share in one sentence",
+    summary:
+      "모둠별로 가장 인상 깊었던 스테이션을 골라 “우리는 ○○을 ○○만큼 바꿨더니 ○○해졌다” 문장으로 나눠요.",
+    summaryEn:
+      "Each group picks its most interesting station and shares: “We changed ___ by ___ and it became ___.”",
+    question: "네 스테이션 중 파형 변화가 가장 분명했던 것은 어디였나요?",
+    questionEn: "At which station was the waveform change clearest?",
+  },
+];
+
+export const CLASSROOM_ROLES: Array<{ ko: string; en: string; dutyKo: string; dutyEn: string }> = [
+  { ko: "조작", en: "Operator", dutyKo: "슬라이더와 프리셋을 직접 바꿔요.", dutyEn: "Changes sliders and presets." },
+  { ko: "기록", en: "Recorder", dutyKo: "바꾼 값과 파형 변화를 노트에 적어요.", dutyEn: "Writes values and waveform changes in the note." },
+  { ko: "발표", en: "Presenter", dutyKo: "한 문장 설명을 준비해 모둠을 대신해 말해요.", dutyEn: "Prepares and shares the one-sentence explanation." },
+  { ko: "시간", en: "Timekeeper", dutyKo: "8분 타이머를 확인하고 다음 스테이션을 안내해요.", dutyEn: "Watches the 8-minute timer and calls the move." },
+];
+
+export const STATION_CARDS: Array<{ ko: string; en: string; questionKo: string; questionEn: string }> = [
+  {
+    ko: "속도와 높이",
+    en: "Speed & pitch",
+    questionKo: "바꾼 속도 값: ________  파형 길이 변화: ________",
+    questionEn: "Rate value: ________  Waveform length change: ________",
+  },
+  {
+    ko: "필터(톤)",
+    en: "Filters (tone)",
+    questionKo: "남는 대역(Hz): ________  줄어든 소리: ________",
+    questionEn: "Remaining band (Hz): ________  Reduced sound: ________",
+  },
+  {
+    ko: "로봇 변조",
+    en: "Robot wobble",
+    questionKo: "로봇 양·주파수: ________  떨림 관찰: ________",
+    questionEn: "Depth & frequency: ________  Wobble observation: ________",
+  },
+  {
+    ko: "에코",
+    en: "Echo",
+    questionKo: "에코 시간·양: ________  꼬리 길이 변화: ________",
+    questionEn: "Echo time & mix: ________  Tail change: ________",
+  },
+];
+
+export function stepsForMode(mode: ClassroomMode): ClassroomStep[] {
+  return mode === "rotation" ? ROTATION_STEPS : CLASSROOM_STEPS;
+}
+
 export const CLASSROOM_VARIABLES: Array<{ ko: string; en: string }> = [
   { ko: "속도 / 높이", en: "Rate / pitch" },
   { ko: "로봇 변조", en: "Robot wobble" },
@@ -116,13 +237,16 @@ export function stepQuestion(step: ClassroomStep, language: Language = "ko"): st
   return language === "en" ? step.questionEn : step.question;
 }
 
-export function stepForElapsed(elapsedSec: number): { step: ClassroomStep; index: number } {
+export function stepForElapsed(
+  elapsedSec: number,
+  steps: ClassroomStep[] = CLASSROOM_STEPS,
+): { step: ClassroomStep; index: number } {
   const minutes = Math.max(0, elapsedSec) / 60;
-  for (let i = 0; i < CLASSROOM_STEPS.length; i += 1) {
-    const step = CLASSROOM_STEPS[i];
-    if (minutes < step.endMin || i === CLASSROOM_STEPS.length - 1) {
+  for (let i = 0; i < steps.length; i += 1) {
+    const step = steps[i];
+    if (minutes < step.endMin || i === steps.length - 1) {
       return { step, index: i };
     }
   }
-  return { step: CLASSROOM_STEPS[CLASSROOM_STEPS.length - 1], index: CLASSROOM_STEPS.length - 1 };
+  return { step: steps[steps.length - 1], index: steps.length - 1 };
 }

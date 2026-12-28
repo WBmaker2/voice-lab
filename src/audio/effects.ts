@@ -4,6 +4,7 @@ import {
   makeReverbImpulse,
 } from "../domain/effect-plan";
 import { finalizeEffectLevel } from "../domain/loudness";
+import { pitchShiftChannels } from "../domain/pitch-shift";
 import { applyGain } from "../domain/peaks";
 import type { EffectParams } from "../domain/types";
 import { TARGET_SAMPLE_RATE, resampleToMono } from "./buffer-utils";
@@ -117,6 +118,7 @@ export async function applyParams(
       filter.type = stage.type;
       filter.frequency.value = safeFrequency(stage.frequency);
       filter.Q.value = stage.q;
+      if (stage.gain !== undefined) filter.gain.value = stage.gain;
       node.connect(filter);
       node = filter;
     }
@@ -201,6 +203,18 @@ export async function applyParams(
     compressor.connect(ctx.destination);
 
     const rendered = await ctx.startRendering();
+    // Pitch shifting is a beta JS post-process so it can change pitch without
+    // altering duration; body EQ runs inside the graph above.
+    if (plan.usePitchShift) {
+      const channels: Float32Array[] = [];
+      for (let ch = 0; ch < rendered.numberOfChannels; ch += 1) {
+        channels.push(rendered.getChannelData(ch).slice());
+      }
+      const shifted = pitchShiftChannels(channels, rendered.sampleRate, plan.pitchShift);
+      for (let ch = 0; ch < rendered.numberOfChannels; ch += 1) {
+        rendered.getChannelData(ch).set(shifted[ch]);
+      }
+    }
     // 1) loudness-match (or peak-normalise) at full volume, 2) apply the
     // user's volume so the slider stays monotonic and safety limits hold.
     finalizeEffectLevel(rendered, autoLevel);

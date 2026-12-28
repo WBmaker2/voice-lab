@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Voice Lab 교사용 배포 키트</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 18px 60px; background: #eef3f4; color: #0b1b22; font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; line-height: 1.55; }
+  .toolbar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 840px; margin: 0 auto 18px; padding: 10px 14px; background: #07101c; color: #f0f8f6; border-radius: 12px; }
+  .toolbar strong { font-size: 14px; letter-spacing: -0.02em; }
+  .toolbar span { color: #9ab2b9; font-size: 12px; }
+  .toolbar button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: #3cf2c6; color: #021612; font: inherit; font-weight: 700; cursor: pointer; }
+  .sheet { max-width: 840px; margin: 0 auto 22px; padding: 34px 38px; background: #fff; border: 1px solid #cfdcdf; border-radius: 14px; box-shadow: 0 18px 40px -30px rgba(7, 26, 32, 0.45); }
+  .kicker { margin: 0 0 4px; color: #00705f; font: 700 11px/1.4 "SFMono-Regular", Consolas, monospace; letter-spacing: 0.1em; }
+  h1 { margin: 0 0 8px; font-size: 25px; line-height: 1.2; letter-spacing: -0.04em; }
+  h2 { margin: 18px 0 6px; padding-top: 10px; border-top: 1px solid #dbe5e7; font-size: 16px; }
+  h2:first-of-type { border-top: 0; padding-top: 0; }
+  p, li { font-size: 13px; }
+  ul, ol { margin: 4px 0 8px; padding-left: 20px; }
+  li { margin-bottom: 4px; }
+  .meta { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px solid #0b1b22; font-size: 11px; color: #3d545c; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card { padding: 10px 12px; border: 1px solid #b8c8cc; border-radius: 8px; background: #f7fafa; break-inside: avoid; }
+  .card strong { display: block; font-size: 13px; margin-bottom: 2px; }
+  .card p { margin: 0; font-size: 12px; }
+  .lines { display: grid; gap: 16px; margin-top: 8px; }
+  .lines span { display: block; border-bottom: 1px solid #9fb2b7; height: 1px; }
+  .foot { margin-top: 18px; padding-top: 8px; border-top: 1px solid #cfdcdf; font-size: 10.5px; color: #5c737a; }
+  code { font-family: "SFMono-Regular", Consolas, monospace; font-size: 0.92em; background: #f0f5f6; padding: 1px 4px; border-radius: 4px; }
+  @media (max-width: 620px) { .sheet { padding: 22px 18px; } .grid2 { grid-template-columns: 1fr; } }
+  @media print {
+    @page { size: A4 portrait; margin: 11mm; }
+    body { padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .toolbar { display: none !important; }
+    .sheet { max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; break-after: page; font-size: 10pt; }
+    .sheet:last-of-type { break-after: auto; }
+    h1 { font-size: 20pt; }
+    h2 { font-size: 12pt; margin: 12px 0 5px; padding-top: 7px; }
+    p, li { font-size: 9.8pt; line-height: 1.45; }
+    .kicker { font-size: 8pt; }
+    .meta { font-size: 8pt; }
+    .card strong { font-size: 9.8pt; }
+    .card p { font-size: 9pt; }
+    .foot { font-size: 7.8pt; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <div><strong>Voice Lab · 교사용 배포 키트</strong><br /><span>5장 · 오프라인에서도 열려요</span></div>
+  <button type="button" onclick="window.print()">인쇄하기</button>
+</div>
+
+<section class="sheet">
+  <div class="meta"><strong>목소리 변신 연구소 · VOICE LAB</strong><span>01 / 설치·오프라인</span></div>
+  <p class="kicker">INSTALL &amp; OFFLINE</p>
+  <h1>설치와 오프라인 사용 안내</h1>
+  <h2>1. 한 번만 온라인으로 열기</h2>
+  <ul>
+    <li>최신 Chrome·Edge·Safari·Firefox에서 <code>https://wbmaker2.github.io/voice-lab/</code>를 엽니다.</li>
+    <li>첫 방문에서 화면·효과 처리·실험실·미션·수업 모드와 교사용 키트가 기기에 캐시됩니다.</li>
+    <li>그 뒤에는 비행기 모드나 학교 Wi-Fi가 끊겨도 파일 불러오기·효과 처리·WAV/PNG 저장이 동작합니다.</li>
+  </ul>
+  <h2>2. 앱처럼 설치하기</h2>
+  <ul>
+    <li><strong>Chrome·Edge(PC)</strong>: 주소창 오른쪽의 설치 아이콘 또는 메뉴 → ‘앱 설치’.</li>
+    <li><strong>Android Chrome</strong>: 메뉴(⋮) → ‘앱 설치’ 또는 ‘홈 화면에 추가’.</li>
+    <li><strong>iPhone·iPad Safari</strong>: 공유 버튼 → ‘홈 화면에 추가’.</li>
+    <li>설치하면 <strong>실험실</strong>과 <strong>원리 퀴즈</strong> 바로가기가 함께 제공됩니다.</li>
+  </ul>
+  <h2>3. 새 버전 안내</h2>
+  <ul>
+    <li>새 버전이 준비되면 화면에 ‘새 버전이 준비됐어요’ 안내가 나타납니다. <strong>새로고침</strong>을 누르면 최신 버전으로 바뀝니다.</li>
+    <li>업데이트 전에는 수업 중 새로고침을 피하고, 수업 시작 전에 미리 새로고침해 두는 것을 권장합니다.</li>
+  </ul>
+  <h2>4. 오프라인에서 되는 것 / 안 되는 것</h2>
+  <ul>
+    <li><strong>되는 것</strong>: 화면 이동, 파일 불러오기, 효과 변신, 녹음(브라우저 정책에 따라 권한 허용된 경우), 파형·주파수 지도, WAV/PNG 저장, 미션·수업 모드.</li>
+    <li><strong>제한될 수 있는 것</strong>: 오프라인 상태에서의 마이크 권한 요청, 다른 기기와의 링크 공유(링크를 보내는 것 자체는 온라인 필요).</li>
+  </ul>
+  <p class="foot">모든 처리는 이 기기 브라우저 안에서만 이루어지며 서버로 오디오를 보내지 않습니다.</p>
+</section>
+
+<section class="sheet">
+  <div class="meta"><strong>목소리 변신 연구소 · VOICE LAB</strong><span>02 / 권한·문제 해결</span></div>
+  <p class="kicker">TROUBLESHOOTING</p>
+  <h1>마이크 권한과 문제 해결</h1>
+  <h2>마이크 권한</h2>
+  <ul>
+    <li>권한은 <strong>녹음 시작</strong>을 누를 때만 요청합니다. 허용하기 전에는 아무것도 녹음되지 않아요.</li>
+    <li>거부했을 때: 주소창 왼쪽 자물쇠/마이크 아이콘 → 마이크 → <strong>허용</strong>으로 바꾸고 새로고침합니다.</li>
+    <li>학교 공용 기기에서는 마이크 권한을 수업 뒤 해제하거나 브라우저를 닫아 주세요.</li>
+    <li>마이크가 없거나 권한이 막혀도 <strong>오디오 파일 불러오기</strong>로 같은 활동을 할 수 있습니다.</li>
+  </ul>
+  <h2>자주 생기는 문제</h2>
+  <div class="grid2">
+    <div class="card"><strong>소리가 안 들려요</strong><p>시각 비교 모드가 켜져 있지 않은지 확인하세요. 기기 음량과 이어폰 연결도 확인합니다. 소리 없이도 파형으로 활동할 수 있어요.</p></div>
+    <div class="card"><strong>파일을 읽지 못해요</strong><p>MP3·WAV를 권장합니다. 20MB 이하, 5분 초과~15분 이하는 사용할 구간을 고르는 창이 뜨고, 15분이 넘으면 나눠 주세요.</p></div>
+    <div class="card"><strong>긴 파일이 잘려요</strong><p>녹음·파일은 설정의 최대 길이(5초 또는 10초)에서 사용해요. 긴 파일은 시작 위치를 골라 그 구간만 가져옵니다.</p></div>
+    <div class="card"><strong>다운로드가 안 돼요</strong><p>브라우저의 다운로드 차단을 허용하거나, 파일 앱·다운로드 폴더를 확인하세요. iPhone은 파일 앱에 저장됩니다.</p></div>
+    <div class="card"><strong>화면이 좁아요</strong><p>가로보기나 전체 화면을 쓰거나, 설정의 ‘쉬운 모드’로 버튼을 크게 만드세요. 수업 모드에는 ‘발표 모드’가 있어요.</p></div>
+    <div class="card"><strong>마이크가 이상해요</strong><p>마이크 가까이에서 말하고, 에어컨·선풍기에서 조금 떨어져 보세요. 너무 가까우면 ‘픽’ 소리가 날 수 있어요.</p></div>
+    <div class="card"><strong>수업 타이머가 사라졌어요</strong><p>같은 탭에서 화면을 옮기면 타이머가 이어집니다. 탭을 닫으면 타이머가 초기화됩니다.</p></div>
+    <div class="card"><strong>이전 목소리가 남아 있어요</strong><p>공용 기기에서는 ‘새로 녹음’으로 메모리 클립을 비우고, 설정에서 ‘저장된 설정 초기화’를 눌러 주세요.</p></div>
+  </div>
+  <p class="foot">문제가 계속되면 GitHub Issues에 브라우저·기기·상황을 적어 알려 주세요. 의견 링크는 버튼을 누를 때만 외부로 이동합니다.</p>
+</section>
+
+<section class="sheet">
+  <div class="meta"><strong>목소리 변신 연구소 · VOICE LAB</strong><span>03 / 수업 변형</span></div>
+  <p class="kicker">LESSON VARIANTS</p>
+  <h1>20분 · 40분 · 80분 수업 변형</h1>
+  <h2>20분 — 한 차시 맛보기</h2>
+  <ol>
+    <li><strong>0–3분</strong> 워밍업: 짧은 문장을 말하고 소리 없이 파형만 보고 무엇을 바꿀지 이야기합니다.</li>
+    <li><strong>3–8분</strong> 녹음: 3~5초 문장을 녹음하거나 파일을 불러옵니다.</li>
+    <li><strong>8–15분</strong> 예측하고 비교: 다람쥐(×1.70)와 거인(×0.65)을 적용하기 전에 높이·길이를 먼저 예측합니다.</li>
+    <li><strong>15–19분</strong> 설명 만들기: 설명 문장을 하나 만들고 주파수 지도·퀴즈 2문항을 확인합니다.</li>
+    <li><strong>19–20분</strong> 정리: 원하는 사람만 WAV를 저장하고 안전·허락을 이야기합니다.</li>
+  </ol>
+  <h2>40분 — 표준 탐구 수업</h2>
+  <ol>
+    <li>0–5분 들어가기 · 5–12분 녹음 · 12–22분 다람쥐 vs 거인 비교</li>
+    <li>22–32분 실험실 탐구(한 번에 하나만 바꾸기) · 32–38분 퀴즈와 설명 · 38–40분 저장·안전</li>
+  </ol>
+  <h2>80분 — 프로젝트·모둠 순환</h2>
+  <ol>
+    <li><strong>0–5분</strong> 들어가기 · <strong>5–15분</strong> 녹음과 탐구 질문 만들기 · <strong>15–25분</strong> 예측하고 비교</li>
+    <li><strong>25–45분</strong> 실험실 1차 탐구(모둠별 변인 하나) · <strong>45–60분</strong> 스테이션 순환·공유와 재현</li>
+    <li><strong>60–70분</strong> 탐구 미션·관찰 노트 · <strong>70–78분</strong> 퀴즈·발표 · <strong>78–80분</strong> 저장·안전</li>
+  </ol>
+  <p class="foot">앱의 수업 카드 화면에서 20·40·80분을 고르고 한국어/English 인쇄물로 바로 뽑을 수 있습니다.</p>
+</section>
+
+<section class="sheet">
+  <div class="meta"><strong>목소리 변신 연구소 · VOICE LAB</strong><span>04 / 모둠 순환 활동지</span></div>
+  <p class="kicker">GROUP ROTATION WORKSHEET</p>
+  <h1>4개 스테이션 · 8분씩 돌며 파형의 변화를 기록해요</h1>
+  <p>모둠 이름: ____________________ &nbsp;&nbsp; 날짜: ____________________</p>
+  <h2>모둠 역할 카드 (한 명씩 맡고 8분마다 바꿔요)</h2>
+  <div class="grid2">
+    <div class="card"><strong>조작</strong><p>슬라이더와 프리셋을 직접 바꿔요.</p></div>
+    <div class="card"><strong>기록</strong><p>바꾼 값과 파형 변화를 노트에 적어요.</p></div>
+    <div class="card"><strong>발표</strong><p>한 문장 설명을 준비해 모둠을 대신해 말해요.</p></div>
+    <div class="card"><strong>시간</strong><p>8분 타이머를 확인하고 다음 스테이션을 안내해요.</p></div>
+  </div>
+  <h2>스테이션 기록표</h2>
+  <div class="grid2">
+    <div class="card"><strong>01 속도와 높이</strong><p>다람쥐(×1.70)와 거인(×0.65)을 비교해요. 바꾼 속도 값: ________ / 파형 길이 변화: ________</p><div class="lines"><span></span><span></span><span></span></div></div>
+    <div class="card"><strong>02 필터(톤)</strong><p>톤·하이패스를 바꾸고 주파수 지도를 봐요. 남는 대역(Hz): ________ / 줄어든 소리: ________</p><div class="lines"><span></span><span></span><span></span></div></div>
+    <div class="card"><strong>03 로봇 변조</strong><p>로봇 양·주파수를 바꿔요. 로봇 양·주파수: ________ / 떨림 관찰: ________</p><div class="lines"><span></span><span></span><span></span></div></div>
+    <div class="card"><strong>04 에코</strong><p>에코 시간·양을 바꿔요. 에코 시간·양: ________ / 꼬리 길이 변화: ________</p><div class="lines"><span></span><span></span><span></span></div></div>
+  </div>
+  <p class="foot">앱의 수업 모드에서 ‘모둠 순환 (8분 × 4)’을 켜면 스테이션별 8분 타이머와 역할 카드가 화면에 표시됩니다.</p>
+</section>
+
+<section class="sheet">
+  <div class="meta"><strong>목소리 변신 연구소 · VOICE LAB</strong><span>05 / 개인정보 안내</span></div>
+  <p class="kicker">PRIVACY NOTE FOR FAMILIES</p>
+  <h1>학부모·학생을 위한 개인정보 안내</h1>
+  <h2>무엇을 수집하지 않나요?</h2>
+  <ul>
+    <li><strong>계정·회원가입·로그인이 없습니다.</strong> 이름·학교·연락처를 입력하지 않습니다.</li>
+    <li><strong>녹음과 파일은 서버로 전송되지 않습니다.</strong> 모든 변신과 분석은 자녀의 기기 브라우저 안에서만 이루어집니다.</li>
+    <li><strong>분석 도구·광고·추적 쿠키가 없습니다.</strong> 외부 사이트는 의견 남기기 버튼을 누를 때만 열립니다.</li>
+  </ul>
+  <h2>기기에 남는 것</h2>
+  <ul>
+    <li>녹음·불러온 파일·변신 결과는 <strong>메모리에만</strong> 있으며, 새로고침하거나 화면을 닫으면 사라집니다.</li>
+    <li>설정과 실험실 설정 숫자만 이 브라우저에 저장됩니다. 오디오는 저장되지 않습니다.</li>
+    <li>선택 기능인 ‘이 기기에 프로젝트 저장’을 직접 켠 경우에만 원본 목소리가 이 브라우저에 보관되며, 홈 화면에서 언제든 모두 삭제할 수 있습니다.</li>
+    <li>내려받은 WAV·PNG·자막 파일은 자녀가 저장한 위치(다운로드 폴더·파일 앱)에 남습니다.</li>
+  </ul>
+  <h2>안전하게 사용하기</h2>
+  <ul>
+    <li>친구·가족의 목소리는 <strong>꼭 허락을 받고</strong> 녹음합니다. 다른 사람을 놀리거나 괴롭히는 데 쓰지 않습니다.</li>
+    <li>이어폰은 낮은 볼륨으로 시작하고, 큰 소리로 오래 듣지 않습니다.</li>
+    <li>공용 기기에서는 사용 후 <strong>새로 녹음</strong>으로 메모리 클립을 지우고, 필요하면 설정에서 ‘저장된 설정 초기화’를 누릅니다.</li>
+  </ul>
+  <p class="foot">문의·의견: GitHub Issues (https://github.com/WBmaker2/voice-lab/issues) · 앱 주소: https://wbmaker2.github.io/voice-lab/</p>
+</section>
+</body>
+</html>

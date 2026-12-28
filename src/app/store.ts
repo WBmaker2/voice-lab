@@ -8,7 +8,10 @@ import type {
   DuoLine,
   DuoState,
   EffectParams,
+  PredictionRecord,
   Settings,
+  StorySlot,
+  StoryState,
   Theme,
 } from "../domain/types";
 import {
@@ -30,7 +33,24 @@ export type MissionDraft = {
   observed: string;
   numbers: string;
   learned: string;
+  selfLevel: "" | "strong" | "developing" | "support";
+  selfChecks: [boolean, boolean, boolean];
 };
+
+export const STORY_SLOT_COUNT = 4;
+
+export function createStoryState(): StoryState {
+  const slots: StorySlot[] = Array.from({ length: STORY_SLOT_COUNT }, (_, index) => ({
+    id: `slot-${index + 1}`,
+    original: null,
+    source: null,
+    name: undefined,
+    effect: { kind: "original" },
+    subtitle: "",
+    warnings: [],
+  }));
+  return { title: "", gapMs: 400, ambience: "none", slots, result: null, resultInfo: null, processing: false };
+}
 
 function emptyClip(): ClipState {
   return {
@@ -86,6 +106,7 @@ export function applyModeSettings(settings: Settings): void {
   const root = document.documentElement;
   root.dataset.visualOnly = settings.visualOnly ? "true" : "false";
   root.dataset.stereo = settings.stereo ? "true" : "false";
+  root.dataset.easy = settings.easyMode ? "true" : "false";
 }
 
 export type AppStore = {
@@ -95,11 +116,16 @@ export type AppStore = {
   labDraft: EffectParams;
   labBanner: LabBanner | null;
   duo: DuoState;
+  story: StoryState;
   pins: ComparisonPin[];
   missionDraft: MissionDraft;
+  /** Last opened custom mission code (memory only) so SPA navigation keeps it. */
+  customMissionCode: string | null;
+  prediction: PredictionRecord | null;
   ui: { autoStartRecord: boolean };
   resetClip(): void;
   resetResult(): void;
+  resetStory(): void;
   installMainClip(input: {
     buffer: AudioBuffer;
     source: ClipSource;
@@ -111,6 +137,7 @@ export type AppStore = {
   rememberLabDraft(): void;
   addPin(input: { label: string; accentCode?: string; params: EffectParams; buffer: AudioBuffer }): boolean;
   removePin(id: string): void;
+  renamePin(id: string, label: string): void;
   clearPins(): void;
   updateSettings(patch: Partial<Settings>): Settings;
   resetStored(): void;
@@ -131,8 +158,18 @@ export function createStore(): AppStore {
     labDraft: cloneParams(lastCustom ?? DEFAULT_EFFECT_PARAMS),
     labBanner: null,
     duo: initialDuo(),
+    story: createStoryState(),
     pins: [],
-    missionDraft: { missionId: "chipmunk-vs-giant", observed: "", numbers: "", learned: "" },
+    missionDraft: {
+      missionId: "chipmunk-vs-giant",
+      observed: "",
+      numbers: "",
+      learned: "",
+      selfLevel: "",
+      selfChecks: [false, false, false],
+    },
+    customMissionCode: null,
+    prediction: null,
     ui: { autoStartRecord: false },
 
     resetClip() {
@@ -140,7 +177,9 @@ export function createStore(): AppStore {
       store.clipEpoch += 1;
       store.clip = emptyClip();
       store.duo = initialDuo();
+      store.story = createStoryState();
       store.pins = [];
+      store.prediction = null;
     },
 
     resetResult() {
@@ -150,6 +189,7 @@ export function createStore(): AppStore {
       store.clip.result = null;
       store.clip.resultParams = null;
       store.clip.processing = false;
+      store.prediction = null;
     },
 
     installMainClip(input) {
@@ -169,7 +209,13 @@ export function createStore(): AppStore {
       // A new main clip starts a fresh dialogue workspace and comparison tray
       // so older voices cannot remain reachable after the user replaced them.
       store.duo = initialDuo();
+      store.story = createStoryState();
       store.pins = [];
+      store.prediction = null;
+    },
+
+    resetStory() {
+      store.story = createStoryState();
     },
 
     resetDuo() {
@@ -205,6 +251,16 @@ export function createStore(): AppStore {
       store.pins = store.pins.filter((pin) => pin.id !== id);
     },
 
+    renamePin(id, label) {
+      const cleaned = String(label ?? "")
+        .replace(/[\u0000-\u001f\u007f]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 24);
+      if (!cleaned) return;
+      store.pins = store.pins.map((pin) => (pin.id === id ? { ...pin, label: cleaned } : pin));
+    },
+
     clearPins() {
       store.pins = [];
     },
@@ -220,6 +276,10 @@ export function createStore(): AppStore {
         visualOnly: typeof patch.visualOnly === "boolean" ? patch.visualOnly : s.visualOnly,
         stereo: typeof patch.stereo === "boolean" ? patch.stereo : s.stereo,
         language: patch.language === "en" || patch.language === "ko" ? patch.language : s.language,
+        predictionMode:
+          typeof patch.predictionMode === "boolean" ? patch.predictionMode : s.predictionMode,
+        easyMode: typeof patch.easyMode === "boolean" ? patch.easyMode : s.easyMode,
+        saveProjects: typeof patch.saveProjects === "boolean" ? patch.saveProjects : s.saveProjects,
       };
       store.settings = next;
       saveSettings(next);

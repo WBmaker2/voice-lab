@@ -15,6 +15,8 @@ import { gzipSync } from "node:zlib";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const BUDGET_BYTES = 80 * 1024;
+/** Offline precache includes every lazy room, worker, icon and the teacher kit. */
+const PRECACHE_BUDGET_BYTES = 350 * 1024;
 const AUDIO_EXT = /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i;
 
 if (!existsSync(path.join(dist, "index.html"))) {
@@ -80,8 +82,45 @@ if (audioFiles.length > 0) {
   failed = true;
 }
 
-// The PCM AudioWorklet must be shipped and precached by the generated service worker.
-for (const required of ["pcm-recorder-worklet.js", "sw.js", "manifest.webmanifest"]) {
+// Total offline precache weight (what the service worker downloads after first paint).
+let precacheTotal = 0;
+let workerPrecached = false;
+if (existsSync(path.join(dist, "sw.js"))) {
+  const sw = readFileSync(path.join(dist, "sw.js"), "utf8");
+  const match = sw.match(/const PRECACHE = (\[[\s\S]*?\]);/);
+  if (match) {
+    try {
+      const list = JSON.parse(match[1]);
+      for (const item of list) {
+        const rel = String(item).replace(/^\.\//, "") || "index.html";
+        const absolute = path.join(dist, rel);
+        if (!existsSync(absolute)) continue;
+        if (!rel.endsWith("/") && rel !== "") precacheTotal += gzipSize(absolute);
+        if (rel.includes("analysis-worker-")) workerPrecached = true;
+      }
+      console.log(
+        `\nOffline precache (limit ${kb(PRECACHE_BUDGET_BYTES)}): ${list.length} files, ${kb(precacheTotal)} gzip`,
+      );
+      if (precacheTotal > PRECACHE_BUDGET_BYTES) {
+        console.error(`FAIL: offline precache exceeds its budget by ${kb(precacheTotal - PRECACHE_BUDGET_BYTES)}.`);
+        failed = true;
+      }
+    } catch {
+      console.error("FAIL: could not parse PRECACHE from dist/sw.js.");
+      failed = true;
+    }
+  } else {
+    console.error("FAIL: PRECACHE list not found in dist/sw.js.");
+    failed = true;
+  }
+  if (!workerPrecached) {
+    console.error("FAIL: analysis worker chunk is missing from the service worker precache.");
+    failed = true;
+  }
+}
+
+// Required offline assets must be shipped and precached by the generated service worker.
+for (const required of ["pcm-recorder-worklet.js", "sw.js", "manifest.webmanifest", "teacher-kit.html"]) {
   if (!existsSync(path.join(dist, required))) {
     console.error(`\nFAIL: dist/${required} is missing.`);
     failed = true;
@@ -91,6 +130,10 @@ if (existsSync(path.join(dist, "sw.js"))) {
   const sw = readFileSync(path.join(dist, "sw.js"), "utf8");
   if (!sw.includes("pcm-recorder-worklet.js")) {
     console.error("\nFAIL: sw.js does not precache pcm-recorder-worklet.js.");
+    failed = true;
+  }
+  if (!sw.includes("teacher-kit.html")) {
+    console.error("\nFAIL: sw.js does not precache teacher-kit.html.");
     failed = true;
   }
 }

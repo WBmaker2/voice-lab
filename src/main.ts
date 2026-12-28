@@ -42,6 +42,7 @@ const lazyRenderers: Partial<Record<RouteName, () => Promise<() => View>>> = {
   classroom: () => import("./ui/classroom-view").then((module) => module.renderClassroomView),
   missions: () => import("./ui/missions-view").then((module) => module.renderMissionsView),
   duo: () => import("./ui/duo-view").then((module) => module.renderDuoView),
+  story: () => import("./ui/story-view").then((module) => module.renderStoryView),
 };
 
 const staticRenderers: Partial<Record<RouteName, () => View>> = {
@@ -170,13 +171,19 @@ if (parseHash(currentHash()).unknown) {
 }
 
 let lastLanguage = store.settings.language;
+let lastEasyMode = store.settings.easyMode;
+let lastSaveProjects = store.settings.saveProjects;
 window.addEventListener(SETTINGS_CHANGED_EVENT, (event) => {
   const settings = (event as CustomEvent<typeof store.settings>).detail ?? store.settings;
-  if (settings.language === lastLanguage) return;
+  const languageChanged = settings.language !== lastLanguage;
+  const layoutChanged = settings.easyMode !== lastEasyMode || settings.saveProjects !== lastSaveProjects;
   lastLanguage = settings.language;
-  initShell();
-  // Re-render the current screen in the new language. Active recording views
-  // keep their state and pick up the language on the next visit.
+  lastEasyMode = settings.easyMode;
+  lastSaveProjects = settings.saveProjects;
+  if (!languageChanged && !layoutChanged) return;
+  if (languageChanged) initShell();
+  // Re-render the current screen for language, easy mode or project locker changes.
+  // Active recording views keep their state and pick up the change on the next visit.
   const route = parseHash(currentHash()).route;
   if (route !== "record") handleLocation(true);
   else setActiveNav(route);

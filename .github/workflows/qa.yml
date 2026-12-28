@@ -1,8 +1,13 @@
-name: QA (Playwright + axe)
+name: QA (E2E · axe · visual · Lighthouse)
 
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: "Regenerate Linux visual regression baselines and upload them as an artifact"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +19,7 @@ concurrency:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,8 +33,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps chromium
+      - name: Install Korean fonts for visual baselines
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Type check
         run: npm run typecheck
@@ -37,7 +45,20 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      - name: End-to-end and accessibility tests
+      - name: Update visual snapshots
+        if: ${{ inputs.update_snapshots == true }}
+        run: npx playwright test tests/e2e/visual.spec.ts --project=chromium --update-snapshots
+
+      - name: Upload visual snapshots
+        if: ${{ inputs.update_snapshots == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-snapshots
+          path: tests/e2e/__screenshots__/
+          retention-days: 14
+
+      - name: End-to-end, accessibility and visual tests
+        if: ${{ inputs.update_snapshots != true }}
         run: npm run test:e2e
 
       - name: Upload Playwright artifacts
@@ -46,4 +67,37 @@ jobs:
         with:
           name: playwright-artifacts
           path: test-results/
+          retention-days: 7
+
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Lighthouse CI (performance budgets)
+        run: npx lhci autorun
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          LHCI_BUILD_CONTEXT__CURRENT_BRANCH: ${{ github.ref_name }}
+
+      - name: Upload Lighthouse report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: lhci-report/
           retention-days: 7

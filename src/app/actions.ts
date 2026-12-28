@@ -1,8 +1,8 @@
 import { getDecodeContext } from "../audio/decode-context";
-import { prepareFileClip } from "../audio/decode";
+import { FileNeedsRangeError, prepareFileClip, prepareLongFileClip, probeAudioDuration } from "../audio/decode";
 import { sanitizeFileName } from "../domain/format";
 import { getLanguage, tr } from "../i18n";
-import { confirmAction } from "../ui/dialogs";
+import { confirmAction, pickLongFileRange } from "../ui/dialogs";
 import { showToast } from "../ui/toast";
 import { navigate } from "./router";
 import { store } from "./store";
@@ -52,7 +52,7 @@ function englishFileError(error: unknown): string | null {
     case "too-large":
       return "The file is too large. Choose an audio file under 20MB.";
     case "too-long":
-      return "Files longer than 5 minutes cannot be loaded at once. Please split them into shorter parts.";
+      return "Files longer than 15 minutes cannot be loaded at once. Please split them into shorter parts.";
     case "empty":
       return "The file is empty. Please choose another audio file.";
     default:
@@ -112,7 +112,21 @@ export function initGlobalFileImport(): void {
 
     importing = true;
     try {
-      const prepared = await prepareFileClip(getDecodeContext(), file, store.settings.maxRecordSec);
+      const maxSec = store.settings.maxRecordSec;
+      let prepared: Awaited<ReturnType<typeof prepareFileClip>>;
+      try {
+        prepared = await prepareFileClip(getDecodeContext(), file, maxSec);
+      } catch (error) {
+        if (error instanceof FileNeedsRangeError || (error as { code?: string } | null)?.code === "needs-range") {
+          const durationSec =
+            error instanceof FileNeedsRangeError ? error.durationSec : (await probeAudioDuration(file)) ?? 300;
+          const startSec = await pickLongFileRange(durationSec, maxSec);
+          if (startSec === null) return;
+          prepared = await prepareLongFileClip(file, maxSec, startSec, durationSec);
+        } else {
+          throw error;
+        }
+      }
       store.installMainClip({
         buffer: prepared.buffer,
         source: "file",

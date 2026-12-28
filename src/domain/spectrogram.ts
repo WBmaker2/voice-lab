@@ -176,6 +176,26 @@ function computeColumn(ctx: StftContext, column: number): void {
   }
 }
 
+/** Wrap a mono Float32Array so STFT helpers can consume it like an AudioBuffer. */
+export function samplesAsBuffer(samples: Float32Array, sampleRate: number): AudioBufferLike {
+  return {
+    length: samples.length,
+    numberOfChannels: 1,
+    sampleRate,
+    duration: sampleRate > 0 ? samples.length / sampleRate : 0,
+    getChannelData: () => samples,
+  };
+}
+
+/** STFT directly from mono samples (used by the analysis worker). */
+export function computeSpectrogramFromSamples(
+  samples: Float32Array,
+  sampleRate: number,
+  options: SpectrogramOptions = {},
+): SpectrogramData {
+  return computeSpectrogram(samplesAsBuffer(samples, sampleRate), options);
+}
+
 function finalizeData(ctx: StftContext): SpectrogramData {
   return {
     columns: ctx.columns,
@@ -260,10 +280,16 @@ export function compareBandEnergies(
 }
 
 /** Plain-language summary of what changed in the frequency map. */
+export type PitchSummary = {
+  originalHz: number;
+  resultHz: number;
+};
+
 export function describeSpectrumComparison(
   params: EffectParams,
   bands: BandEnergies,
   language: Language = "ko",
+  pitch?: PitchSummary | null,
 ): string {
   const lowCut = bands.lowDb <= -2.5;
   const highCut = bands.highDb <= -2.5;
@@ -290,6 +316,18 @@ export function describeSpectrumComparison(
     if (params.bandpassLowHz > 0 && params.bandpassHighHz > params.bandpassLowHz) {
       parts.push(`Only the ${Math.round(params.bandpassLowHz)}–${Math.round(params.bandpassHighHz)}Hz band is kept.`);
     }
+    if (pitch && pitch.originalHz > 0 && pitch.resultHz > 0) {
+      const o = Math.round(pitch.originalHz);
+      const r = Math.round(pitch.resultHz);
+      const ratio = pitch.resultHz / pitch.originalHz;
+      if (Math.abs(ratio - 1) < 0.04) {
+        parts.push(`Average pitch stays similar (${o}Hz → ${r}Hz).`);
+      } else {
+        parts.push(
+          `Average pitch ${ratio > 1 ? "rises" : "falls"} from ${o}Hz to ${r}Hz (about ${ratio.toFixed(2)}×).`,
+        );
+      }
+    }
     return parts.join(" ");
   }
 
@@ -310,6 +348,18 @@ export function describeSpectrumComparison(
   if (params.lowpassHz > 0) parts.push(`로우패스 필터가 ${Math.round(params.lowpassHz)}Hz 위를 줄여요.`);
   if (params.bandpassLowHz > 0 && params.bandpassHighHz > params.bandpassLowHz) {
     parts.push(`${Math.round(params.bandpassLowHz)}~${Math.round(params.bandpassHighHz)}Hz 밴드만 남겨요.`);
+  }
+  if (pitch && pitch.originalHz > 0 && pitch.resultHz > 0) {
+    const o = Math.round(pitch.originalHz);
+    const r = Math.round(pitch.resultHz);
+    const ratio = pitch.resultHz / pitch.originalHz;
+    if (Math.abs(ratio - 1) < 0.04) {
+      parts.push(`평균 높이는 ${o}Hz에서 ${r}Hz로 비슷해요.`);
+    } else {
+      parts.push(
+        `평균 높이는 ${o}Hz에서 ${r}Hz로 약 ${ratio.toFixed(2)}배 ${ratio > 1 ? "높아졌어요" : "낮아졌어요"}.`,
+      );
+    }
   }
   return parts.join(" ");
 }
