@@ -1,0 +1,171 @@
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body::before {
+    display: none !important;
+  }
+
+  .skip-link,
+  .site-header,
+  .site-footer,
+  .toast-region,
+  dialog,
+  .no-print {
+    display: none !important;
+  }
+
+  #app {
+    display: block !important;
+    min-height: 0 !important;
+  }
+
+  .app-main {
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .view {
+    animation: none !important;
+  }
+
+  .print-sheet {
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 12pt;
+    line-height: 1.48;
+    overflow: visible !important;
+  }
+
+  .print-sheet .sheet-head {
+    padding-bottom: 9px;
+  }
+
+  .print-sheet .brand-mark {
+    width: 40px;
+    height: 40px;
+  }
+
+  .print-sheet .sheet-brand strong {
+    font-size: 12.6pt;
+  }
+
+  .print-sheet .sheet-brand span {
+    font-size: 8.6pt;
+  }
+
+  .print-sheet .sheet-meta {
+    font-size: 9.2pt;
+  }
+
+  .print-sheet .sheet-title {
+    padding: 13px 0 12px;
+  }
+
+  .print-sheet .sheet-kicker {
+    font-size: 8.6pt;
+    margin-bottom: 4px;
+  }
+
+  .print-sheet .sheet-title h1 {
+    margin-bottom: 8px;
+    font-size: 21pt;
+    line-height: 1.22;
+  }
+
+  .print-sheet .sheet-goal {
+    font-size: 10.4pt;
+    line-height: 1.5;
+  }
+
+  .print-sheet .sheet-section {
+    padding-top: 12px;
+  }
+
+  .print-sheet .sheet-section h2 {
+    margin-bottom: 7px;
+    font-size: 12.8pt;
+  }
+
+  .print-sheet .sheet-section h2 span {
+    font-size: 8.6pt;
+  }
+
+  .print-sheet .flow-list {
+    gap: 2px;
+  }
+
+  .print-sheet .flow-list li {
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 10px;
+    padding: 6px 0;
+  }
+
+  .print-sheet .flow-time {
+    font-size: 9pt;
+  }
+
+  .print-sheet .flow-body strong {
+    font-size: 10.9pt;
+    line-height: 1.36;
+    margin-bottom: 2px;
+  }
+
+  .print-sheet .flow-body p {
+    font-size: 10pt;
+    line-height: 1.48;
+  }
+
+  .print-sheet .sheet-lower {
+    grid-template-columns: 1.05fr 0.95fr !important;
+    gap: 16px !important;
+    margin-top: 11px;
+    padding-top: 11px;
+  }
+
+  .print-sheet .sheet-lower .sheet-section {
+    padding-top: 0;
+  }
+
+  .print-sheet .question-list,
+  .print-sheet .note-list {
+    gap: 5px;
+    font-size: 10pt;
+    line-height: 1.52;
+  }
+
+  .print-sheet .question-list {
+    padding-left: 19px;
+  }
+
+  .print-sheet .sheet-foot {
+    margin-top: 11px;
+    padding-top: 8px;
+    font-size: 8.6pt;
+    line-height: 1.42;
+  }
+
+  .print-sheet section,
+  .print-sheet li {
+    break-inside: avoid;
+  }
+}

@@ -1,0 +1,174 @@
+@font-face {
+  font-family: "Space Mono";
+  src: url("../assets/fonts/space-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Space Mono";
+  src: url("../assets/fonts/space-mono-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --font-sans: "Apple SD Gothic Neo", "Pretendard Variable", Pretendard, "Noto Sans KR", "Malgun Gothic",
+    "Microsoft NeoGothic", system-ui, -apple-system, sans-serif;
+  --font-mono: "Space Mono", "SFMono-Regular", Consolas, "Apple SD Gothic Neo", "Noto Sans KR", monospace;
+
+  --bg: #07101c;
+  --bg-deep: #040b13;
+  --panel: #0c1929;
+  --panel-2: #102235;
+  --panel-3: #173049;
+  --panel-hero: #08182a;
+  --track-bg: #0a1727;
+  --header-bg: rgba(7, 16, 28, 0.9);
+  --footer-bg: #050d17;
+
+  --ink: #f0f8f6;
+  --ink-soft: #cbdcdc;
+  --muted: #9ab2b9;
+  --faint: #7e979f;
+
+  --line: rgba(153, 195, 203, 0.18);
+  --line-strong: rgba(153, 195, 203, 0.38);
+
+  --accent: #3cf2c6;
+  --accent-hover: #78f8da;
+  --accent-ink: #021612;
+  --accent-soft: rgba(60, 242, 198, 0.12);
+  --accent-glow: rgba(60, 242, 198, 0.36);
+
+  --accent-2: #ff5c93;
+  --accent-2-ink: #2a0614;
+  --accent-2-soft: rgba(255, 92, 147, 0.12);
+  --accent-3: #ffc857;
+
+  --danger-bg: #ff7a70;
+  --danger-ink: #2b0603;
+  --danger-soft: rgba(255, 122, 112, 0.12);
+
+  --ok: #62e6a0;
+  --ok-ink: #042015;
+  --ok-soft: rgba(98, 230, 160, 0.12);
+
+  --warn: #ffc857;
+  --warn-soft: rgba(255, 200, 87, 0.1);
+  --warn-border: rgba(255, 200, 87, 0.42);
+
+  --focus: #ffe07a;
+  --pulse-gold: #ffd166;
+
+  --glow-1: rgba(60, 242, 198, 0.1);
+  --glow-2: rgba(255, 92, 147, 0.08);
+  --scanline: rgba(255, 255, 255, 0.025);
+
+  --shadow-hero: 0 30px 80px -30px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-panel: 0 18px 48px -34px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  --shadow-float: 0 24px 60px -24px rgba(0, 0, 0, 0.7);
+
+  --wave-original: #8ba5b0;
+  --wave-text: #f0f8f6;
+  --wave-muted: #9ab2b9;
+  --wave-grid: rgba(153, 195, 203, 0.2);
+  --wave-bg: #081421;
+  --wave-accent: var(--accent);
+
+  --brand-mark-bg: #0e2638;
+  --brand-mark-border: #2c5b6b;
+  --brand-mark-fg: #3cf2c6;
+
+  --fx-chipmunk: #ffd166;
+  --fx-giant: #ff8a70;
+  --fx-robot: #5fe6ff;
+  --fx-cave: #b49bff;
+  --fx-phone: #8ef08a;
+  --fx-space: #7fb2ff;
+  --fx-bathroom: #5eead4;
+  --fx-chorus: #ff93ca;
+  --fx-whisper: #dbe8ec;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #eaf1f2;
+  --bg-deep: #dbe7e9;
+  --panel: #f8fbfa;
+  --panel-2: #edf4f4;
+  --panel-3: #dfecec;
+  --panel-hero: #e2eeee;
+  --track-bg: #d3e2e3;
+  --header-bg: rgba(234, 241, 242, 0.92);
+  --footer-bg: #e0eaeb;
+
+  --ink: #071a20;
+  --ink-soft: #253e45;
+  --muted: #44616a;
+  --faint: #567079;
+
+  --line: rgba(7, 52, 62, 0.16);
+  --line-strong: rgba(7, 52, 62, 0.34);
+
+  --accent: #006b5c;
+  --accent-hover: #005448;
+  --accent-ink: #f7fffd;
+  --accent-soft: rgba(0, 107, 92, 0.11);
+  --accent-glow: rgba(0, 107, 92, 0.22);
+
+  --accent-2: #aa2360;
+  --accent-2-ink: #ffffff;
+  --accent-2-soft: rgba(170, 35, 96, 0.1);
+  --accent-3: #875300;
+
+  --danger-bg: #b3261e;
+  --danger-ink: #ffffff;
+  --danger-soft: rgba(179, 38, 30, 0.09);
+
+  --ok: #0f6b44;
+  --ok-ink: #ffffff;
+  --ok-soft: rgba(15, 107, 68, 0.1);
+
+  --warn: #854800;
+  --warn-soft: rgba(133, 72, 0, 0.09);
+  --warn-border: rgba(133, 72, 0, 0.4);
+
+  --focus: #0b5bb5;
+  --pulse-gold: #b67a00;
+
+  --glow-1: rgba(0, 127, 109, 0.1);
+  --glow-2: rgba(31, 111, 163, 0.08);
+  --scanline: rgba(7, 35, 45, 0.018);
+
+  --shadow-hero: 0 28px 60px -36px rgba(7, 32, 40, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --shadow-panel: 0 16px 40px -32px rgba(7, 32, 40, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --shadow-float: 0 24px 60px -28px rgba(7, 32, 40, 0.36);
+
+  --wave-original: #5c747d;
+  --wave-text: #071a20;
+  --wave-muted: #44616a;
+  --wave-grid: rgba(7, 52, 62, 0.16);
+  --wave-bg: #f3f8f8;
+  --wave-accent: var(--accent);
+
+  --brand-mark-bg: #0a3037;
+  --brand-mark-border: #0a3037;
+  --brand-mark-fg: #86f5df;
+
+  --fx-chipmunk: #7a4b00;
+  --fx-giant: #a8321c;
+  --fx-robot: #005f7a;
+  --fx-cave: #5135a3;
+  --fx-phone: #1c691b;
+  --fx-space: #1f4f9c;
+  --fx-bathroom: #006b5f;
+  --fx-chorus: #9c205d;
+  --fx-whisper: #3a515a;
+}

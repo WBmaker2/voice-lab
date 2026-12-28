@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <meta name="theme-color" content="#07101c" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      name="description"
+      content="10초 목소리를 녹음해 다람쥐·거인·로봇·동굴·전화기 목소리로 바꿔 듣고 WAV로 내려받는 브라우저 속 소리 놀이 연구소. 녹음은 서버로 전송되지 않아요."
+    />
+    <title>목소리 변신 연구소</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+    <div id="app">
+      <header id="site-header"></header>
+      <main id="main" class="app-main" tabindex="-1">
+        <noscript>
+          <p>목소리 변신 연구소는 자바스크립트로 소리를 변신해요. 브라우저에서 자바스크립트를 켜 주세요.</p>
+        </noscript>
+      </main>
+      <footer id="site-footer"></footer>
+    </div>
+
+    <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+    <dialog id="settings-dialog" aria-labelledby="settings-title"></dialog>
+    <dialog id="updates-dialog" aria-labelledby="updates-title"></dialog>
+    <dialog id="confirm-dialog" aria-labelledby="confirm-title"></dialog>
+    <input
+      id="global-file-input"
+      class="visually-hidden"
+      type="file"
+      accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.webm"
+      tabindex="-1"
+      aria-hidden="true"
+    />
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
