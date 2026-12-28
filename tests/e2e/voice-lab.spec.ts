@@ -381,8 +381,10 @@ test("microphone permission denial explains the problem and keeps the file alter
   await page.goto(BASE_URL + "/#/home");
   await page.locator("#home-record-btn").click();
   await expect(page.locator("#record-console")).toHaveAttribute("data-state", "error");
-  // On WebKit the binding cannot be stubbed; Linux WebKit reports a missing device instead of a denial.
-  if (browserName === "webkit") {
+  // On WebKit the binding cannot be stubbed; Linux WebKit has no recording backend, macOS reports a denial.
+  if (browserName === "webkit" && process.platform === "linux") {
+    await expect(page.locator(".record-error-box")).toContainText(/녹음을 지원하지 않아요|마이크 권한이 거부됐어요|마이크를 찾을 수 없어요/);
+  } else if (browserName === "webkit") {
     await expect(page.locator(".record-error-box")).toContainText(/마이크 권한이 거부됐어요|마이크를 찾을 수 없어요/);
   } else {
     await expect(page.locator(".record-error-box")).toContainText("마이크 권한이 거부됐어요");
